@@ -73,7 +73,7 @@ decisioni prese dove la specifica era ambigua.
 - Il fixture dei test geocoder (`src/core/__tests__/fixtures/addr-test.sqlite`, 32 KB) è finto e committato
   così `npm test` passa anche senza dataset.
 
-## Fase 3 · Solver (commit separato)
+## Fase 3 · Solver
 
 **Cosa funziona**
 - `src/core/solver.ts`: `evalRoute`/`simulateRoute`, `bestInsert`, `solve`, `ctxFromInput`; partenza tutta in ritardo
@@ -138,3 +138,27 @@ decisioni prese dove la specifica era ambigua.
   tile z15 per 40 tappe.
 - I 40 indirizzi demo includono 1 carrozzina: il veicolo 2 di default non ha posti wc; con 2 carrozzine il secondo
   bambino finisce tra i non serviti per capacità (comportamento voluto e verificato in fase 3).
+
+## Fase 5 · Stampa, Excel, scenario JSON
+
+**Cosa funziona**
+- Foglio di marcia: `PrintSheet.tsx` (portale React dentro `#print-root` di `PrintSheet.astro`) + `print.css`.
+  Una pagina per veicolo e direzione: testata area/scuola, veicolo, posti/wc, partenza/arrivo/km/durata; tabella
+  tappe con orario, tappa, bambini (♿), minuti a bordo e colonna firma; mappa statica (`map.getCanvas().toDataURL()`
+  con `preserveDrawingBuffer`) sulla prima pagina; piè di pagina con "© OpenStreetMap contributors · Protomaps",
+  data/ora di calcolo e nota "percorsi ottimizzati con euristica". Stampa via `window.print()`; l'apertura aspetta
+  `map.once('idle')` (max 2 s) prima di catturare l'immagine.
+- Excel (`export.ts`, SheetJS `writeFile`): un foglio per veicolo/direzione (tappe, bambini, carrozzina, km/min tratto,
+  min a bordo) + `Riepilogo` + `Non serviti`; nomi foglio sanificati ≤31 caratteri.
+- Scenario JSON: scarica (`scenarioJson`) e riapre (`parseScenario` con validazione e messaggi in italiano) area,
+  scuola, veicoli, parametri, tappe con coordinate, bambini e blocchi manuali. Nessun nome finisce in localStorage
+  (bozza = solo tappe/conteggi).
+
+**Verificato davvero**
+- `pdfcheck` Playwright (Chromium headless, A4): 40 bambini → 2 veicoli × 2 direzioni → **PDF 4 pagine**, una per
+  foglio di marcia, 277 KB, con immagine mappa in pagina 1. (Prima della taratura del CSS: 5 pagine per overflow
+  della tabella da 25 tappe → ridotta altezza mappa a 46 mm e padding tabella.)
+- `buildWorkbook` (vitest): fogli Riepilogo + Andata Bus 1 + Non serviti presenti, contengono nomi, indirizzo,
+  orario di partenza `07:35` e attribuzione OSM; nomi foglio ≤31 caratteri.
+- Roundtrip scenario (vitest + Playwright): `parseScenario(scenarioJson(s))` identico; salvataggio da UI → reload →
+  caricamento file → stessi 40 bambini/40 tappe/lock → ricalcolo ok.
