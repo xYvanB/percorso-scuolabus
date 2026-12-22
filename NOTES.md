@@ -244,3 +244,27 @@ decisioni prese dove la specifica era ambigua.
   mappatura auto, 16/18 pronti → conferma dubbio → 17/18).
 - Verifiche: `npx vitest run` 49/49 · `npx playwright test` **8/8** · `tsc --noEmit` pulito · Lighthouse `/app` 98–99,
   `/playground` 99 (performance), accessibilità 100.
+
+## Mappa leggibile + percorsi sulle strade + picking (2026-12-22)
+
+- **Etichette**: glifi Noto Sans Regular/Italic (0-255, 256-511, 8192-8447) copiati in `public/fonts/` (532 KB,
+  OFL, da Protomaps basemaps-assets, aggiunti a NOTICE); style `glyphs` stessa origine (SW cache-first + v4).
+  Layer symbol: `road-labels-major` (z≥11), `road-labels-minor` (z≥13), `place-labels` (z≥9, senza
+  isolated_dwelling/farm per non affogare le vie). `text-max-angle: 180` e `symbol-spacing` 180/140: con 35° le
+  strade di montagna non prendevano nessuna etichetta (verificato: 0 → 3 simboli).
+  Sotto z12 le tile Protomaps non hanno `name` sulle strade → il source PMTiles usa `minzoom: max(12, …)` in
+  overzoom (mappa `minZoom 10`, `maxBounds` sul bbox+0.15°): nomi visibili anche nella vista d'insieme.
+- **Geometria percorso**: `computePaths()` in `net.ts` (Dijkstra con predecessori per gruppo di partenza, output
+  flat `Float64Array` + `Uint32Array` offset), nuovo metodo worker `paths`; `NetSession` in `net.ts` tiene vivo il
+  worker dopo `matrix` (load → matrix → paths). In App `withGeometry()` costruisce le gambe dai giri risolti
+  (rimessa→tappe→scuola / scuola→tappe→rimessa), concatena le polilinee con raccordo ai punti reali e aggiorna
+  `ScheduledRoute.line` + GeoJSON; cache per gamba; ricalcolo anche su sposta/blocca tappa (sessione riusata).
+  Progresso fase `paths` ("Disegno i percorsi sulle strade…"). Fallback linee rette se la sessione non c'è.
+  Verificato: andata 2483 punti, ritorno 2788 (prima: ~40); screenshot con percorso che segue le curve.
+- **Picking**: la mappa in modalità picking va a zoom 13 (anche se il load finisce dopo il clic: `pickModeRef` nel
+  load handler), segnaposto `draggable` (dragend → onPick), clic sulla mappa, coordinate mostrate sotto la mappa,
+  testo con indirizzo leggibile; `maxBounds` evita di perdersi fuori area.
+- Test: `net.test.ts` 8 test (computePaths sintetico: passa dall'angolo; non agganciato → vuota; PMTiles reale
+  polilinea >5 punti). E2E: `data-route-points > 300` in andata e ritorno, `data-zoom > 12.5` in picking.
+  `npx vitest run` **51/51**, `npx playwright test` **8/8**, `tsc --noEmit` pulito, build 11 pagine,
+  Lighthouse `/app` 98/100, `/playground` 99/100 (accessibilità 100).

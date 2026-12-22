@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildGraph, decodeRoadsTile, matrix, snap, onewayDir, loadGraphFromFile, type RoadSeg } from '../net';
+import { buildGraph, decodeRoadsTile, matrix, computePaths, snap, onewayDir, loadGraphFromFile, type RoadSeg } from '../net';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -90,5 +90,40 @@ describe.skipIf(!fs.existsSync(PM))('net.ts su PMTiles reale (area pubblicata)',
     expect(out.snaps.every((s) => s && s.dist < 350)).toBe(true);
     expect(out.dist[0 * 3 + 1]).toBeGreaterThan(100);
     expect(out.time[0 * 3 + 1]).toBeGreaterThan(10);
+    const paths = computePaths(g, out.snaps, [{ from: 0, to: 1 }]);
+    expect(paths.offsets[1]).toBeGreaterThan(5); // polilinea con più nodi stradali, non una retta
   }, 30000);
+});
+
+describe('computePaths (geometria sulle strade)', () => {
+  const segs: RoadSeg[] = [
+    { a: [8, 45.5], b: [8.005, 45.5], kind: 'minor_road' },
+    { a: [8.005, 45.5], b: [8.005, 45.505], kind: 'minor_road' },
+    { a: [8.005, 45.505], b: [8.0, 45.505], kind: 'minor_road' },
+  ];
+  it('ricostruisce la polilinea seguendo i nodi del grafo', () => {
+    const g = buildGraph(segs, 45.502, 8.002);
+    const pts = [
+      { lon: 8.0, lat: 45.5 },
+      { lon: 8.0, lat: 45.505 },
+    ];
+    const m = matrix(g, pts, { coef: 1 });
+    const out = computePaths(g, m.snaps, [{ from: 0, to: 1 }]);
+    expect(out.offsets.length).toBe(2);
+    expect(out.offsets[0]).toBe(0);
+    expect(out.offsets[1]).toBeGreaterThanOrEqual(4); // A → B → C → D: almeno 4 nodi
+    // la polilinea passa dal punto d'angolo (8.005, 45.505), non è una retta
+    let hasCorner = false;
+    for (let i = 0; i < out.offsets[1]; i++) {
+      const lon = out.coords[i * 2];
+      const lat = out.coords[i * 2 + 1];
+      if (Math.abs(lon - 8.005) < 1e-6 && Math.abs(lat - 45.505) < 1e-6) hasCorner = true;
+    }
+    expect(hasCorner).toBe(true);
+  });
+  it('punto non agganciato → polilinea vuota (si resta sulla linea retta)', () => {
+    const g = buildGraph(segs, 45.502, 8.002);
+    const out = computePaths(g, [null, { node: 0, dist: 0, lon: 8, lat: 45.5 }], [{ from: 0, to: 1 }]);
+    expect(out.offsets[1]).toBe(0);
+  });
 });

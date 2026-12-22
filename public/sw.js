@@ -5,7 +5,7 @@
 // - asset hashed /_astro/*: cache-first (immutabili)
 // - navigazioni: network-first con fallback alla cache (app shell offline)
 // - il resto: network-only
-const VERSION = 'scuolabus-v3';
+const VERSION = 'scuolabus-v4';
 const SHELL = `${VERSION}-shell`;
 const DATA = `${VERSION}-data`;
 const SHELL_URLS = ['./', './app/', './manifest.webmanifest', './favicon.svg', './register-sw.js', './maplibre-gl-worker.mjs'];
@@ -42,7 +42,7 @@ self.addEventListener('fetch', (event) => {
     }
     return;
   }
-  if (url.pathname.includes('/_astro/')) {
+  if (url.pathname.includes('/_astro/') || url.pathname.includes('/fonts/') || url.pathname.includes('/maplibre-gl-worker.mjs')) {
     event.respondWith(cacheFirst(req, SHELL));
     return;
   }

@@ -100,6 +100,10 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
         },
       },
       {
+        h: 'Scegliere un punto sulla mappa',
+        p: 'Quando scegli un indirizzo, la scuola o la rimessa la mappa va a zoom 13 (si leggono vie e luoghi), mostra il segnaposto trascinabile: clicca sulla mappa oppure trascina il segnaposto; le coordinate aggiornate compaiono sotto la mappa.',
+      },
+      {
         h: 'Cache e privacy',
         p: 'Le correzioni stanno in localStorage con chiave «via normalizzata|civico|comune» e valore [lat, lon]: nessun nome. La cache si può svuotare dalla fase Indirizzi.',
       },
@@ -170,7 +174,7 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
       {
         h: 'Da dove arrivano',
         ul: [
-          'mappa: build Protomaps 2026-12-22, estratta con pmtiles extract --bbox=10.225,44.464,10.408,44.610 --maxzoom=15 (z0–15)',
+          'mappa: build Protomaps 2026-12-22, estratta con pmtiles extract --bbox=10.225,44.464,10.408,44.610 --maxzoom=15 (z0–15)' ,
           'civici: layer buildings kind=address a z15; via = strada più vicina entro 40 m; comune = places city/town/village; CAP assente nelle tile',
           '4.185 civici, 80,8% con via nota, 17 località/comuni nell’intorno',
         ],

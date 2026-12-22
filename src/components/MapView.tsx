@@ -43,8 +43,12 @@ export interface MapViewProps {
   ariaLabel?: string;
 }
 
+const ROAD_FONT = ['Noto Sans Regular'];
+const PLACE_FONT = ['Noto Sans Italic'];
+
 function basemapStyle(
   absMapUrl: string,
+  glyphsUrl: string,
   bbox: [number, number, number, number] | undefined,
   minzoom: number,
   maxzoom: number,
@@ -52,11 +56,13 @@ function basemapStyle(
   // tiles espliciti + minzoom/maxzoom: niente TileJSON via protocollo (con MapLibre 6 il source url non veniva caricato)
   return {
     version: 8,
+    glyphs: glyphsUrl,
     sources: {
       pm: {
         type: 'vector',
         tiles: [`pmtiles://${absMapUrl}/{z}/{x}/{y}`],
-        minzoom,
+        // sotto z12 i nomi delle strade non sono nelle tile: overzoom dai z12 per averli anche nella vista d'insieme
+        minzoom: Math.min(Math.max(minzoom, 12), maxzoom),
         maxzoom,
         bounds: bbox,
         attribution: '© OpenStreetMap contributors · Protomaps',
@@ -130,6 +136,102 @@ function basemapStyle(
           'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 9, 1.5, 14, 7, 18, 26],
         },
       },
+      // ---- etichette strade principali ----
+      {
+        id: 'road-labels-major',
+        type: 'symbol',
+        source: 'pm',
+        'source-layer': 'roads',
+        minzoom: 11,
+        filter: [
+          'all',
+          ['has', 'name'],
+          ['match', ['get', 'kind'], ['highway', 'major_road', 'medium_road'], true, false],
+        ],
+        layout: {
+          'symbol-placement': 'line',
+          'text-field': ['coalesce', ['get', 'name:it'], ['get', 'name'], ''],
+          'text-font': ROAD_FONT,
+          'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10.5, 13, 12, 16, 14],
+          'text-max-angle': 180,
+          'symbol-spacing': 180,
+          'text-padding': 1,
+          'text-rotation-alignment': 'map',
+          'text-pitch-alignment': 'map',
+        },
+        paint: {
+          'text-color': '#3f3f46',
+          'text-halo-color': 'rgba(255,255,255,0.95)',
+          'text-halo-width': 1.5,
+        },
+      },
+      // ---- etichette strade secondarie (solo da vicino) ----
+      {
+        id: 'road-labels-minor',
+        type: 'symbol',
+        source: 'pm',
+        'source-layer': 'roads',
+        minzoom: 13,
+        filter: [
+          'all',
+          ['has', 'name'],
+          ['match', ['get', 'kind'], ['minor_road', 'service'], true, false],
+        ],
+        layout: {
+          'symbol-placement': 'line',
+          'text-field': ['coalesce', ['get', 'name:it'], ['get', 'name'], ''],
+          'text-font': ROAD_FONT,
+          'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10, 17, 12.5],
+          'text-max-angle': 180,
+          'symbol-spacing': 140,
+          'text-padding': 1,
+          'text-rotation-alignment': 'map',
+          'text-pitch-alignment': 'map',
+        },
+        paint: {
+          'text-color': '#52525b',
+          'text-halo-color': 'rgba(255,255,255,0.95)',
+          'text-halo-width': 1.4,
+        },
+      },
+      // ---- etichette luoghi (comuni, frazioni, località) ----
+      {
+        id: 'place-labels',
+        type: 'symbol',
+        source: 'pm',
+        'source-layer': 'places',
+        minzoom: 9,
+        filter: [
+          'all',
+          ['has', 'name'],
+          ['match', ['get', 'kind_detail'], ['isolated_dwelling', 'farm', 'neighbourhood', 'quarter', 'suburb'], false, true],
+        ],
+        layout: {
+          'text-field': ['coalesce', ['get', 'name:it'], ['get', 'name'], ''],
+          'text-font': PLACE_FONT,
+          'text-size': [
+            'match',
+            ['get', 'kind_detail'],
+            ['city'],
+            17,
+            ['town'],
+            15,
+            ['village'],
+            13.5,
+            ['hamlet'],
+            12.5,
+            11.5,
+          ],
+          'text-max-width': 8,
+          'text-padding': 4,
+          'text-allow-overlap': false,
+        },
+        paint: {
+          'text-color': '#1f2937',
+          'text-halo-color': 'rgba(255,255,255,0.92)',
+          'text-halo-width': 1.8,
+        },
+      },
     ],
   };
 }
@@ -140,8 +242,8 @@ export default function MapView({
   minzoom = 0,
   maxzoom = 15,
   features,
-  fitToContent,
   markers,
+  fitToContent,
   pickMode,
   pickPoint,
   onPick,
@@ -153,6 +255,8 @@ export default function MapView({
   const mapRef = useRef<MlMap | null>(null);
   const markerObjs = useRef<Marker[]>([]);
   const pickMarker = useRef<Marker | null>(null);
+  const pickModeRef = useRef(pickMode);
+  pickModeRef.current = pickMode;
   const lastFitKey = useRef('');
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
@@ -187,11 +291,20 @@ export default function MapView({
       workerUrlSet = true;
     }
     const abs = new URL(mapUrl, window.location.href).href;
+    const base = import.meta.env.BASE_URL || '/';
+    const glyphsUrl = `${window.location.origin}${base.endsWith('/') ? base : `${base}/`}fonts/{fontstack}/{range}.pbf`;
     const map = new MlMap({
       container: container.current,
-      style: basemapStyle(abs, bbox, minzoom, maxzoom),
+      style: basemapStyle(abs, glyphsUrl, bbox, minzoom, maxzoom),
       center: bbox ? [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2] : [10.3157, 44.5824],
-      zoom: bbox ? 10 : 12,
+      zoom: bbox ? 10.5 : 12,
+      minZoom: 10,
+      maxBounds: bbox
+        ? [
+            [bbox[0] - 0.15, bbox[1] - 0.15],
+            [bbox[2] + 0.15, bbox[3] + 0.15],
+          ]
+        : undefined,
       // v6: le opzioni WebGL stanno in canvasContextAttributes; preserveDrawingBuffer serve a toDataURL()
       canvasContextAttributes: { preserveDrawingBuffer: true },
       attributionControl: { compact: true },
@@ -207,13 +320,20 @@ export default function MapView({
     map.on('load', () => {
       // fitBounds dopo il load: prima il contenitore può avere dimensioni nulle
       if (initialBbox && !fitToContent) {
-        map.fitBounds(
-          [
-            [initialBbox[0], initialBbox[1]],
-            [initialBbox[2], initialBbox[3]],
-          ],
-          { padding: 16, animate: false },
-        );
+        if (pickModeRef.current) {
+          map.jumpTo({
+            center: [(initialBbox[0] + initialBbox[2]) / 2, (initialBbox[1] + initialBbox[3]) / 2],
+            zoom: 13,
+          });
+        } else {
+          map.fitBounds(
+            [
+              [initialBbox[0], initialBbox[1]],
+              [initialBbox[2], initialBbox[3]],
+            ],
+            { padding: 16, animate: false },
+          );
+        }
       }
       map.addSource('overlay', {
         type: 'geojson',
@@ -244,6 +364,11 @@ export default function MapView({
         },
       });
     });
+    const syncZoom = () => {
+      if (container.current) container.current.dataset.zoom = map.getZoom().toFixed(1);
+    };
+    map.on('zoom', syncZoom);
+    map.on('load', syncZoom);
     mapRef.current = map;
     onReadyRef.current?.(map);
     return () => {
@@ -270,7 +395,7 @@ export default function MapView({
     else map.once('load', apply);
   }, [features]);
 
-  // marker HTML (numeri tappe, scuola, rimesse)
+  // marker HTML (numeri tappe, scuola, rimesse) + inquadratura contenuto
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -281,7 +406,10 @@ export default function MapView({
         const key = markers.map((m) => `${m.lon.toFixed(4)},${m.lat.toFixed(4)},${m.label}`).join(';');
         if (key !== lastFitKey.current) {
           lastFitKey.current = key;
-          let w = Infinity, so = Infinity, e = -Infinity, n = -Infinity;
+          let w = Infinity,
+            so = Infinity,
+            e = -Infinity,
+            n = -Infinity;
           for (const m of markers) {
             w = Math.min(w, m.lon);
             e = Math.max(e, m.lon);
@@ -304,9 +432,7 @@ export default function MapView({
         el.style.borderColor = mk.color;
         if (mk.kind === 'stop') el.style.background = mk.color;
         if (mk.title) el.title = mk.title;
-        const m = new Marker({ element: el, anchor: 'center' })
-          .setLngLat([mk.lon, mk.lat])
-          .addTo(map);
+        const m = new Marker({ element: el, anchor: 'center' }).setLngLat([mk.lon, mk.lat]).addTo(map);
         markerObjs.current.push(m);
       }
     };
@@ -314,7 +440,7 @@ export default function MapView({
     else map.once('load', apply);
   }, [markers, fitToContent]);
 
-  // marker del punto da correggere
+  // marker del punto da correggere / scegliere: trascinabile + clic
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -324,19 +450,40 @@ export default function MapView({
       const el = document.createElement('div');
       el.className = 'map-marker map-marker-pick';
       el.textContent = '📍';
-      pickMarker.current = new Marker({ element: el, anchor: 'bottom' })
+      el.title = 'Trascina per spostare il segnaposto';
+      const marker = new Marker({ element: el, anchor: 'bottom', draggable: true })
         .setLngLat([pickPoint.lon, pickPoint.lat])
         .addTo(map);
-      map.easeTo({ center: [pickPoint.lon, pickPoint.lat] });
+      marker.on('dragend', () => {
+        const ll = marker.getLngLat();
+        onPickRef.current?.({ lat: ll.lat, lon: ll.lng });
+      });
+      pickMarker.current = marker;
+      const b = map.getBounds();
+      if (!b.contains([pickPoint.lon, pickPoint.lat])) {
+        map.easeTo({ center: [pickPoint.lon, pickPoint.lat] });
+      }
     }
   }, [pickPoint]);
 
-  // cursore modalità picking
+  // modalità picking: cursore + zoom da vicino se non c'è ancora un punto
   useEffect(() => {
     const el = container.current;
     if (!el) return;
     el.style.cursor = pickMode ? 'crosshair' : '';
+    const map = mapRef.current;
+    if (pickMode && map && !pickPoint && map.getZoom() < 13) {
+      map.jumpTo({ zoom: 13, center: map.getCenter() });
+      if (container.current) container.current.dataset.zoom = map.getZoom().toFixed(1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickMode]);
+
+  const routePoints = (features ?? []).reduce<number>((n, f) => {
+    const g = (f as { geometry?: { type?: string; coordinates?: unknown } }).geometry;
+    if (g?.type === 'LineString' && Array.isArray(g.coordinates)) return n + g.coordinates.length;
+    return n;
+  }, 0);
 
   return (
     <div
@@ -346,6 +493,7 @@ export default function MapView({
       role="application"
       aria-label={ariaLabel}
       data-pick={pickMode ? '1' : '0'}
+      data-route-points={routePoints}
     />
   );
 }

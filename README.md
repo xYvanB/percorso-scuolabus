@@ -67,6 +67,9 @@ LICENSE · NOTICE · NOTES.md
 
 ## Come funziona (in breve)
 
+- **Mappa leggibile**: etichette di vie e luoghi (Noto Sans Regular/Italic in `public/fonts/`, nessun CDN); i percorsi sono
+  polilinee stradali ricostruite dal grafo (Dijkstra con predecessori) per andata e ritorno, non linee rette.
+  In picking (indirizzo/scuola/rimessa) la mappa va a zoom 13 e il segnaposto è trascinabile; il clic imposta il punto.
 - **Grafo stradale** (`net.ts` + `net.worker.ts`): legge le tile PMTiles z15 del bbox tappe+3 km (layer `roads`),
   velocità per `kind` (highway 85, major 60, medium 45, minor 30, service 22 km/h), sensi unici, grafo CSR in typed
   arrays, snap su griglia ~110 m (raggio 350 m), Dijkstra con heap binario → matrice distanze/tempi × `coef`.
@@ -121,8 +124,9 @@ e `SITE_URL=…`); i dataset vanno in `public/data/` prima della build (stessa o
 - Il CAP dei civici è vuoto (non presente nelle tile); il comune è il centro abitato più vicino: nell'area di
   Neviano compaiono le frazioni (Bazzano, Urzano, …) e qualche comune confinante.
 - ~19% dei civici OSM dell'area non ha una via con nome entro 40 m: va corretto a mano.
-- La mappa disegna i percorsi come linee rette tra le tappe agganciate (non segue la geometria delle strade);
-  lo snap è al **nodo** stradale più vicino entro 350 m, non al punto sulla carreggiata.
+- La geometria segue il grafo stradale ma lo snap è al **nodo** più vicino entro 350 m (i brevi raccordi
+  segnaposto→nodo sono dritti); niente svolte/indicazioni, solo la linea sulla strada. Sotto z12 le tile Protomaps
+  non hanno i nomi delle strade: la mappa usa tile z12 in overzoom così le etichette ci sono anche nella vista d'insieme.
 - Modello a una scuola/un orario per direzione, senza finestre orarie per tappa né attesa in rimessa; andata e
   ritorno sono ottimizzati in due solve separate (il numero di veicoli è per direzione, i flag disponibilità sono
   per veicolo).

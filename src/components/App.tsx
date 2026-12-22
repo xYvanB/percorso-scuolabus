@@ -18,7 +18,7 @@ import {
   type RegionInfo,
 } from '../core/regions';
 import { loadGeocoder, Geocoder, type GeoCandidate, type GeoResult } from '../core/geocoder';
-import { computeMatrixInWorker, type MatrixOutput } from '../core/net';
+import { NetSession, type MatrixOutput } from '../core/net';
 import { ctxFromInput, solve } from '../core/solver';
 import { schedule as buildSchedule, REASON_LABEL, type ScheduleResult, type UnservedStop } from '../core/schedule';
 import type {
@@ -91,6 +91,10 @@ interface PreparedDir {
   matrix: Matrix;
   ctx: ReturnType<typeof ctxFromInput>;
   extraUnserved: UnservedStop[];
+  /** indici dei punti nella matrice grande del worker: tappe, scuola, rimesse */
+  pointIdx: number[];
+  schoolPointIdx: number;
+  depotPointIdx: number[];
 }
 
 interface DirResult {
@@ -173,10 +177,19 @@ export default function App() {
   const geocoderRegionRef = useRef('');
   const geocoderPromiseRef = useRef<Promise<Geocoder> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const sessionRef = useRef<NetSession | null>(null);
+  const pathCacheRef = useRef<Map<string, [number, number][]>>(new Map());
   const mapRef = useRef<import('maplibre-gl').MapLibreMap | null>(null);
   const resultsRef = useRef<HTMLDivElement | null>(null);
   const geoEffectRunning = useRef(false);
   const restoredRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      sessionRef.current?.terminate();
+      sessionRef.current = null;
+    };
+  }, []);
 
   // ---- avvio: manifest aree + configurazione salvata + bozza ----
   useEffect(() => {
@@ -550,6 +563,9 @@ export default function App() {
       setStep('geocode');
       return;
     }
+    sessionRef.current?.terminate();
+    sessionRef.current = null;
+    pathCacheRef.current.clear();
     const abort = new AbortController();
     abortRef.current = abort;
     setStep('results');
@@ -594,11 +610,9 @@ export default function App() {
       }
       const pad = 0.005;
       const workBbox: [number, number, number, number] = [minLon - pad, minLat - pad, maxLon + pad, maxLat + pad];
-      const matrixOut: MatrixOutput = await computeMatrixInWorker({
+      const session = new NetSession({
         mapUrl: dataUrl(region.map),
         bbox: workBbox,
-        points,
-        coef: params.coef,
         signal: abort.signal,
         onProgress: (p) => {
           if (p.phase === 'tiles' || p.phase === 'graph') {
@@ -607,9 +621,13 @@ export default function App() {
             setProgress({ label: 'Calcolo tempi e distanze…', done: p.done, total: p.total });
           } else if (p.phase === 'snap') {
             setProgress({ label: 'Aggancio gli indirizzi alle strade…', done: p.done, total: p.total });
+          } else if (p.phase === 'paths') {
+            setProgress({ label: 'Disegno i percorsi sulle strade…', done: p.done, total: p.total });
           }
         },
       });
+      sessionRef.current = session;
+      const matrixOut: MatrixOutput = await session.matrix(points, params.coef);
 
       setProgress({ label: 'Ottimizzo i percorsi…', done: 0, total: 1 });
       const prepared: Partial<Record<Direction, PreparedDir>> = {};
@@ -697,6 +715,9 @@ export default function App() {
           matrix,
           ctx,
           extraUnserved,
+          pointIdx: keptPointIdx,
+          schoolPointIdx: schoolIdx,
+          depotPointIdx: dirVehicles.map((v) => depotIdx.get(v.id)!),
         };
       }
       const next: Partial<Record<Direction, DirResult>> = {};
@@ -711,7 +732,7 @@ export default function App() {
           };
           continue;
         }
-        next[dir] = finalizeDir(prep, locks[dir]);
+        next[dir] = await withGeometry(dir, finalizeDir(prep, locks[dir]));
       }
       setDirResults(next);
       const bothEmpty = !next.andata?.sched.routes.length && !next.ritorno?.sched.routes.length;
@@ -726,6 +747,10 @@ export default function App() {
       if (err.name === 'AbortError') setNotice('Calcolo annullato.');
       else setError(`Calcolo non riuscito: ${err.message || err}`);
     } finally {
+      if (abort.signal.aborted) {
+        sessionRef.current?.terminate();
+        sessionRef.current = null;
+      }
       setComputing(false);
       setProgress(null);
       abortRef.current = null;
@@ -763,25 +788,124 @@ export default function App() {
     return { result, sched, prepared: prep };
   }
 
-  function moveStop(dir: Direction, stopIdx: number, vehicleId: string) {
+  /** Gambe stradali da chiedere al worker per i giri correnti di una direzione. */
+  function planGeometry(dir: Direction, dr: DirResult) {
+    const prep = dr.prepared;
+    const legs: { from: number; to: number }[] = [];
+    const routes: { vehicleId: string; start: [number, number]; end: [number, number] | null; keys: string[] }[] = [];
+    for (const plan of dr.result.routes) {
+      const sched = dr.sched.routes.find((r) => r.vehicleId === plan.vehicleId);
+      const veh = prep.vehicles[plan.vehicle];
+      if (!sched || !veh) continue;
+      const stopPts = plan.stops.map((si) => prep.pointIdx[si]);
+      const depotPt = prep.depotPointIdx[plan.vehicle];
+      const seq =
+        dir === 'andata'
+          ? [depotPt, ...stopPts, prep.schoolPointIdx]
+          : [prep.schoolPointIdx, ...stopPts, ...(params.returnDepot ? [depotPt] : [])];
+      const start: [number, number] = dir === 'andata' ? [veh.depot.lon, veh.depot.lat] : [school.lon, school.lat];
+      const lastStop = plan.stops.length ? prep.stops[plan.stops[plan.stops.length - 1]] : null;
+      const end: [number, number] | null =
+        dir === 'andata'
+          ? [school.lon, school.lat]
+          : params.returnDepot
+            ? [veh.depot.lon, veh.depot.lat]
+            : lastStop
+              ? [lastStop.lon, lastStop.lat]
+              : null;
+      const keys: string[] = [];
+      for (let i = 0; i + 1 < seq.length; i++) {
+        legs.push({ from: seq[i], to: seq[i + 1] });
+        keys.push(seq[i] + '>' + seq[i + 1]);
+      }
+      routes.push({ vehicleId: plan.vehicleId, start, end, keys });
+    }
+    return { legs, routes };
+  }
+
+  /** Sostituisce le linee rette con le polilinee stradali del worker e aggiorna il GeoJSON. */
+  async function withGeometry(dir: Direction, dr: DirResult): Promise<DirResult> {
+    const session = sessionRef.current;
+    if (!session || !dr.result.routes.length) return dr;
+    const plan = planGeometry(dir, dr);
+    const cache = pathCacheRef.current;
+    const missing: { from: number; to: number }[] = [];
+    const missingKeys: string[] = [];
+    const seen = new Set<string>();
+    for (const lg of plan.legs) {
+      const k = lg.from + '>' + lg.to;
+      if (!cache.has(k) && !seen.has(k)) {
+        seen.add(k);
+        missing.push(lg);
+        missingKeys.push(k);
+      }
+    }
+    if (missing.length) {
+      try {
+        const out = await session.paths(missing);
+        for (let i = 0; i < missingKeys.length; i++) {
+          const a = out.offsets[i];
+          const b = out.offsets[i + 1];
+          const coords: [number, number][] = [];
+          for (let j = a; j < b; j++) coords.push([out.coords[j * 2], out.coords[j * 2 + 1]]);
+          cache.set(missingKeys[i], coords);
+        }
+      } catch {
+        // sessione chiusa/annullata: restano le linee rette
+      }
+    }
+    const byVehicle = new Map(plan.routes.map((r) => [r.vehicleId, r]));
+    const newRoutes = dr.sched.routes.map((route) => {
+      const rp = byVehicle.get(route.vehicleId);
+      if (!rp) return route;
+      const pts: [number, number][] = [rp.start];
+      const add = (pt: [number, number]) => {
+        const last = pts[pts.length - 1];
+        if (!last || Math.abs(last[0] - pt[0]) > 1e-7 || Math.abs(last[1] - pt[1]) > 1e-7) pts.push(pt);
+      };
+      for (const k of rp.keys) {
+        const poly = cache.get(k);
+        if (poly && poly.length) for (const pt of poly) add(pt);
+      }
+      if (rp.end) add(rp.end);
+      if (pts.length < 2) return route;
+      return { ...route, line: pts };
+    });
+    const features = dr.sched.geojson.features.map((f) => {
+      const props = f.properties as { kind?: string; vehicleId?: string };
+      if (f.geometry.type === 'LineString' && props.kind === 'route' && props.vehicleId) {
+        const r = newRoutes.find((x) => x.vehicleId === props.vehicleId);
+        if (r) {
+          return {
+            ...f,
+            geometry: { type: 'LineString' as const, coordinates: r.line as unknown as number[][] },
+          };
+        }
+      }
+      return f;
+    });
+    return { ...dr, sched: { ...dr.sched, routes: newRoutes, geojson: { ...dr.sched.geojson, features } } };
+  }
+
+  async function moveStop(dir: Direction, stopIdx: number, vehicleId: string) {
     const dr = dirResults[dir];
     if (!dr) return;
     const stopId = dr.prepared.stops[stopIdx]?.id;
     if (!stopId) return;
     const nextLocks = { ...locks[dir], [stopId]: vehicleId };
     setLocks((l) => ({ ...l, [dir]: nextLocks }));
-    const updated = finalizeDir(dr.prepared, nextLocks);
+    const updated = await withGeometry(dir, finalizeDir(dr.prepared, nextLocks));
     setDirResults((prev) => ({ ...prev, [dir]: updated }));
   }
 
-  function toggleLock(dir: Direction, stopId: string, currentVehicleId: string) {
+  async function toggleLock(dir: Direction, stopId: string, currentVehicleId: string) {
     const dr = dirResults[dir];
     if (!dr) return;
     const nextLocks = { ...locks[dir] };
     if (nextLocks[stopId]) delete nextLocks[stopId];
     else nextLocks[stopId] = currentVehicleId;
     setLocks((l) => ({ ...l, [dir]: nextLocks }));
-    const updated = finalizeDir(dr.prepared, nextLocks);
+    const updated = await withGeometry(dir, finalizeDir(dr.prepared, nextLocks));
     setDirResults((prev) => ({ ...prev, [dir]: updated }));
   }
 
@@ -938,6 +1062,11 @@ export default function App() {
     const { exportExcel } = await import('../core/export');
     exportExcel({ scenario: buildPrint(), results: dirResults, regionName: region?.nome || '' });
     setNotice('Excel scaricato.');
+  }
+
+  function addrLabel(key: string): string {
+    const a = addresses.find((x) => x.key === key);
+    return a ? `${titleCase(a.via)} ${a.civico}, ${titleCase(a.comune)}` : key;
   }
 
   const activeRes = dirResults[direction];
@@ -1212,6 +1341,9 @@ export default function App() {
                   value={regionId}
                   onChange={(e) => {
                     setRegionId(e.target.value);
+                    sessionRef.current?.terminate();
+                    sessionRef.current = null;
+                    pathCacheRef.current.clear();
                     setGeoMap({});
                     setDirResults({});
                     setResultSignature('');
@@ -1355,7 +1487,16 @@ export default function App() {
             <section className="card map-card">
               <h3>Mappa</h3>
               {pickTarget?.kind === 'address' && (
-                <p className="small badge warn">Clicca sulla mappa per posizionare «{pickTarget.key}»</p>
+                <p className="small badge warn">
+                  Clicca sulla mappa per posizionare «{addrLabel(pickTarget.key)}» (oppure trascina il segnaposto)
+                </p>
+              )}
+              {pickTarget && (
+                <p className="small muted">
+                  {pickPoint
+                    ? `Segnaposto: ${pickPoint.lat.toFixed(5)}, ${pickPoint.lon.toFixed(5)} — clicca sulla mappa o trascinalo per spostarlo.`
+                    : 'Clicca sulla mappa nel punto giusto: puoi ingrandire con la rotella e trascinare la mappa.'}
+                </p>
               )}
               {region ? (
                 <Suspense fallback={<div className="map-view map-placeholder" aria-hidden="true">Caricamento mappa…</div>}><MapView
@@ -1718,9 +1859,12 @@ export default function App() {
               <h3>Mappa (scuola e rimesse)</h3>
               {pickTarget && (
                 <p className="small badge warn">
-                  Clicca sulla mappa per:{' '}
-                  {pickTarget.kind === 'school' ? 'scuola' : pickTarget.kind === 'depot' ? 'rimessa' : 'indirizzo'}
+                  Clicca sulla mappa (o trascina il segnaposto) per:{' '}
+                  {pickTarget.kind === 'school' ? 'la scuola' : pickTarget.kind === 'depot' ? 'la rimessa' : 'l’indirizzo'}
                 </p>
+              )}
+              {pickTarget && pickPoint && (
+                <p className="small muted">Segnaposto: {pickPoint.lat.toFixed(5)}, {pickPoint.lon.toFixed(5)}</p>
               )}
               <Suspense fallback={<div className="map-view map-placeholder" aria-hidden="true">Caricamento mappa…</div>}><MapView
                 mapUrl={dataUrl(region.map)}

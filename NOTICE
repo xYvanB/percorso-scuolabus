@@ -4,9 +4,11 @@ Attribuzioni dati e componenti
   Open Database License (ODbL) 1.0 — https://www.openstreetmap.org/copyright
 - Tile vettoriali e schema: © Protomaps (basemaps v5, https://protomaps.com) —
   schema dati derivato da Protomaps, licenza ODbL per i dati OSM.
-- Librerie: MapLibre GL JS (BSD-3-Clause), PMTiles (BSD-3-Clause), sql.js (MIT,
-  SQLite in WebAssembly, pubblico dominio), SheetJS Community Edition (Apache-2.0),
+- Librerie: MapLibre GL JS (BSD-3-Clause), PMTiles (BSD-3-Clause), sql.js-fts5 (MIT,
+  SQLite in WebAssembly con FTS5, pubblico dominio), SheetJS Community Edition (Apache-2.0),
   Astro (MIT), React (MIT).
+- Glifi delle etichette mappa (public/fonts/): Noto Sans Regular/Italic, SIL Open Font License 1.1,
+  PBF da Protomaps basemaps-assets (https://protomaps.github.io/basemaps-assets/fonts/).
 
 I dataset pubblicati in public/data/ sono derivati dalle tile Protomaps del giorno
 indicato nel manifest (campo "build"). Il foglio di marcia stampato riporta

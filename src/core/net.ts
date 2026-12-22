@@ -7,7 +7,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 export type BBox = [number, number, number, number]; // w,s,e,n
 
 export interface NetProgress {
-  phase: 'tiles' | 'graph' | 'snap' | 'matrix';
+  phase: 'tiles' | 'graph' | 'snap' | 'matrix' | 'paths';
   done: number;
   total: number;
 }
@@ -434,6 +434,161 @@ export function matrix(
   return { snaps, dist, time };
 }
 
+export interface PathsOutput {
+  /** coppie lon,lat interleaved per ogni gamba */
+  coords: Float64Array;
+  /** offset in coppie (non in float): offsets[i]..offsets[i+1]-1 è la gamba i */
+  offsets: Uint32Array;
+}
+
+/** Ricostruisce la geometria stradale di un elenco di gambe (indici dei punti dell'ultima matrix). */
+export function computePaths(
+  graph: Graph,
+  snaps: (Snap | null)[],
+  legs: { from: number; to: number }[],
+  opts: { onProgress?: (done: number, total: number) => void; signal?: AbortSignal } = {},
+): PathsOutput {
+  const groups = new Map<number, number[]>();
+  legs.forEach((lg, i) => {
+    let arr = groups.get(lg.from);
+    if (!arr) groups.set(lg.from, (arr = []));
+    arr.push(i);
+  });
+  const paths: [number, number][][] = legs.map(() => []);
+  const n = graph.n;
+  const dT = new Float64Array(n);
+  const prev = new Int32Array(n);
+  const seen = new Uint8Array(n);
+  const heapN = new Int32Array(n + 1);
+  const heapD = new Float64Array(n + 1);
+  const coordOf = (node: number): [number, number] => [
+    Math.round(graph.lon[node] * 1e6) / 1e6,
+    Math.round(graph.lat[node] * 1e6) / 1e6,
+  ];
+  let groupDone = 0;
+  for (const [fromIdx, legIdxs] of groups) {
+    if (opts.signal?.aborted) throw new DOMException('annullato', 'AbortError');
+    const ss = snaps[fromIdx];
+    if (!ss) {
+      groupDone++;
+      opts.onProgress?.(groupDone, groups.size);
+      continue;
+    }
+    // nodi target di questo gruppo
+    const targets = new Map<number, number[]>();
+    for (const li of legIdxs) {
+      const ts = snaps[legs[li].to];
+      if (!ts) continue;
+      if (ts.node === ss.node) {
+        paths[li] = [coordOf(ss.node)];
+        continue;
+      }
+      let arr = targets.get(ts.node);
+      if (!arr) targets.set(ts.node, (arr = []));
+      arr.push(li);
+    }
+    if (!targets.size) {
+      groupDone++;
+      opts.onProgress?.(groupDone, groups.size);
+      continue;
+    }
+    dT.fill(Infinity);
+    prev.fill(-1);
+    seen.fill(0);
+    let hs = 0;
+    const push = (node: number, d: number) => {
+      let i = ++hs;
+      while (i > 1) {
+        const p = i >> 1;
+        if (heapD[p] <= d) break;
+        heapN[i] = heapN[p];
+        heapD[i] = heapD[p];
+        i = p;
+      }
+      heapN[i] = node;
+      heapD[i] = d;
+    };
+    const pop = () => {
+      const topN = heapN[1];
+      const topD = heapD[1];
+      const lastN = heapN[hs];
+      const lastD = heapD[hs];
+      hs--;
+      if (hs > 0) {
+        let i = 1;
+        for (;;) {
+          let c = i << 1;
+          if (c > hs) break;
+          if (c + 1 <= hs && heapD[c + 1] < heapD[c]) c++;
+          if (heapD[c] >= lastD) break;
+          heapN[i] = heapN[c];
+          heapD[i] = heapD[c];
+          i = c;
+        }
+        heapN[i] = lastN;
+        heapD[i] = lastD;
+      }
+      return [topN, topD] as const;
+    };
+    dT[ss.node] = 0;
+    push(ss.node, 0);
+    const pending = new Set(targets.keys());
+    while (hs > 0 && pending.size > 0) {
+      const [u, du] = pop();
+      if (seen[u]) continue;
+      seen[u] = 1;
+      if (pending.has(u)) {
+        pending.delete(u);
+        if (pending.size === 0) break;
+      }
+      const startE = graph.offsets[u];
+      const endE = graph.offsets[u + 1];
+      for (let e = startE; e < endE; e++) {
+        const v = graph.to[e];
+        if (seen[v]) continue;
+        const nd = du + graph.time[e];
+        if (nd < dT[v]) {
+          dT[v] = nd;
+          prev[v] = u;
+          push(v, nd);
+        }
+      }
+    }
+    for (const [node, lidxs] of targets) {
+      if (!Number.isFinite(dT[node])) continue;
+      const seq: number[] = [];
+      let cur = node;
+      let guard = 0;
+      while (cur !== -1 && guard++ < n) {
+        seq.push(cur);
+        if (cur === ss.node) break;
+        cur = prev[cur];
+      }
+      if (seq[seq.length - 1] !== ss.node) continue;
+      seq.reverse();
+      const coords = seq.map(coordOf);
+      for (const li of lidxs) paths[li] = coords;
+    }
+    groupDone++;
+    opts.onProgress?.(groupDone, groups.size);
+  }
+  let totalPts = 0;
+  for (const p of paths) totalPts += p.length;
+  const coords = new Float64Array(totalPts * 2);
+  const offsets = new Uint32Array(legs.length + 1);
+  let k = 0;
+  for (let i = 0; i < legs.length; i++) {
+    offsets[i] = k;
+    for (const [lon, lat] of paths[i]) {
+      coords[k * 2] = lon;
+      coords[k * 2 + 1] = lat;
+      k++;
+    }
+  }
+  offsets[legs.length] = k;
+  return { coords, offsets };
+}
+
 /** Espande un bbox di ~3 km. */
 export function expandBBox(bbox: BBox, meters = 3000): BBox {
   const latMid = (bbox[1] + bbox[3]) / 2;
@@ -497,56 +652,117 @@ export async function loadGraphFromFile(
   return buildGraphFromPmtiles(pm, bbox, opts);
 }
 
-// ---- client del worker ----
-export interface ComputeMatrixOptions {
+// ---- sessione worker: carica il grafo una volta, poi matrix e paths ----
+export interface NetSessionOptions {
   mapUrl: string;
   bbox: BBox;
-  points: { lat: number; lon: number }[];
-  coef: number;
   onProgress?: (p: NetProgress) => void;
   signal?: AbortSignal;
 }
 
-/** Carica il grafo nel worker e calcola la matrice; il worker viene terminato a fine calcolo. */
-export function computeMatrixInWorker(opts: ComputeMatrixOptions): Promise<MatrixOutput> {
-  if (opts.signal?.aborted) return Promise.reject(new DOMException('annullato', 'AbortError'));
-  return new Promise<MatrixOutput>((resolve, reject) => {
-    const worker = new Worker(new URL('./net.worker.ts', import.meta.url), { type: 'module' });
-    let done = false;
-    const finish = (fn: () => void) => {
-      if (done) return;
-      done = true;
-      opts.signal?.removeEventListener('abort', onAbort);
-      worker.terminate();
-      fn();
+/** Sessione sul worker del grafo: load → matrix → paths (riusata per le correzioni manuali). */
+export class NetSession {
+  private worker: Worker;
+  private reqId = 1;
+  private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: unknown) => void }>();
+  private readyResolve?: () => void;
+  private readyReject?: (e: unknown) => void;
+  readonly ready: Promise<void>;
+  private onProgress?: (p: NetProgress) => void;
+  private onAbort?: () => void;
+  private signal?: AbortSignal;
+  private closed = false;
+
+  constructor(opts: NetSessionOptions) {
+    this.onProgress = opts.onProgress;
+    this.signal = opts.signal;
+    this.worker = new Worker(new URL('./net.worker.ts', import.meta.url), { type: 'module' });
+    this.ready = new Promise<void>((resolve, reject) => {
+      this.readyResolve = resolve;
+      this.readyReject = reject;
+    });
+    this.onAbort = () => {
+      this.failAll(new DOMException('annullato', 'AbortError'));
+      this.terminate();
     };
-    const onAbort = () => finish(() => reject(new DOMException('annullato', 'AbortError')));
-    opts.signal?.addEventListener('abort', onAbort, { once: true });
-    worker.onerror = (e) => finish(() => reject(new Error(e.message || 'errore nel worker della matrice')));
-    worker.onmessage = (ev: MessageEvent) => {
+    if (this.signal?.aborted) {
+      this.onAbort();
+      return;
+    }
+    this.signal?.addEventListener('abort', this.onAbort, { once: true });
+    this.worker.onerror = (e) => this.failAll(new Error(e.message || 'errore nel worker del grafo'));
+    this.worker.onmessage = (ev: MessageEvent) => {
       const m = ev.data as
         | { type: 'progress'; progress: NetProgress }
         | { type: 'ready'; nodes: number }
-        | { type: 'matrix'; snaps: (Snap | null)[]; dist: ArrayBuffer; time: ArrayBuffer }
-        | { type: 'error'; message: string };
+        | { type: 'matrix'; id: number; snaps: (Snap | null)[]; dist: ArrayBuffer; time: ArrayBuffer }
+        | { type: 'paths'; id: number; offsets: ArrayBuffer; coords: ArrayBuffer }
+        | { type: 'error'; id?: number; message: string };
       if (m.type === 'progress') {
-        opts.onProgress?.(m.progress);
+        this.onProgress?.(m.progress);
       } else if (m.type === 'ready') {
-        worker.postMessage({ type: 'matrix', points: opts.points, coef: opts.coef });
+        this.readyResolve?.();
       } else if (m.type === 'matrix') {
-        const mCount = opts.points.length;
-        const out: MatrixOutput = {
-          snaps: m.snaps,
-          dist: new Float64Array(m.dist),
-          time: new Float64Array(m.time),
-        };
-        void mCount;
-        finish(() => resolve(out));
+        const p = this.pending.get(m.id);
+        if (!p) return;
+        this.pending.delete(m.id);
+        p.resolve({ snaps: m.snaps, dist: new Float64Array(m.dist), time: new Float64Array(m.time) } satisfies MatrixOutput);
+      } else if (m.type === 'paths') {
+        const p = this.pending.get(m.id);
+        if (!p) return;
+        this.pending.delete(m.id);
+        p.resolve({ offsets: new Uint32Array(m.offsets), coords: new Float64Array(m.coords) } satisfies PathsOutput);
       } else if (m.type === 'error') {
-        finish(() => reject(new Error(m.message)));
+        const err = new Error(m.message);
+        if (m.id != null) {
+          const p = this.pending.get(m.id);
+          if (p) {
+            this.pending.delete(m.id);
+            p.reject(err);
+          }
+        } else {
+          this.failAll(err);
+        }
       }
     };
-    opts.onProgress?.({ phase: 'tiles', done: 0, total: 1 });
-    worker.postMessage({ type: 'load', url: opts.mapUrl, bbox: opts.bbox });
-  });
+    this.onProgress?.({ phase: 'tiles', done: 0, total: 1 });
+    this.worker.postMessage({ type: 'load', url: opts.mapUrl, bbox: opts.bbox });
+  }
+
+  private request<T>(msg: Record<string, unknown>, transfer: Transferable[] = []): Promise<T> {
+    if (this.closed) return Promise.reject(new DOMException('annullato', 'AbortError'));
+    const id = this.reqId++;
+    return new Promise<T>((resolve, reject) => {
+      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+      this.worker.postMessage({ ...msg, id }, transfer);
+    });
+  }
+
+  async matrix(points: { lat: number; lon: number }[], coef: number): Promise<MatrixOutput> {
+    await this.ready;
+    return this.request<MatrixOutput>({ type: 'matrix', points, coef });
+  }
+
+  async paths(legs: { from: number; to: number }[]): Promise<PathsOutput> {
+    await this.ready;
+    return this.request<PathsOutput>({ type: 'paths', legs });
+  }
+
+  private failAll(err: unknown): void {
+    this.readyReject?.(err);
+    for (const [, p] of this.pending) p.reject(err);
+    this.pending.clear();
+  }
+
+  terminate(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.signal?.removeEventListener('abort', this.onAbort!);
+    try {
+      this.worker.terminate();
+    } catch {
+      /* ignore */
+    }
+    this.failAll(new DOMException('annullato', 'AbortError'));
+  }
 }
