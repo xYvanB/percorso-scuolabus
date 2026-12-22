@@ -17,7 +17,7 @@ import {
   loadRegions,
   type RegionInfo,
 } from '../core/regions';
-import { loadGeocoder, Geocoder, type GeoCandidate, type GeoResult } from '../core/geocoder';
+import { loadGeocoder, Geocoder, type GeoCandidate, type GeoResult, type GeoSuggestion } from '../core/geocoder';
 import { NetSession, type MatrixOutput } from '../core/net';
 import { ctxFromInput, solve } from '../core/solver';
 import { schedule as buildSchedule, REASON_LABEL, type ScheduleResult, type UnservedStop } from '../core/schedule';
@@ -172,6 +172,10 @@ export default function App() {
   const [importError, setImportError] = useState('');
   const [printPayload, setPrintPayload] = useState<Scenario | null>(null);
   const [mapImage, setMapImage] = useState<string | null>(null);
+  const [mapQuery, setMapQuery] = useState('');
+  const [mapSuggestions, setMapSuggestions] = useState<GeoSuggestion[]>([]);
+  const [mapSearchEmpty, setMapSearchEmpty] = useState(false);
+  const [searchPoint, setSearchPoint] = useState<{ lat: number; lon: number } | null>(null);
 
   const geocoderRef = useRef<Geocoder | null>(null);
   const geocoderRegionRef = useRef('');
@@ -463,10 +467,10 @@ export default function App() {
     }
   }
 
-  function onMapPick(p: { lat: number; lon: number }) {
-    if (!pickTarget) return;
-    if (pickTarget.kind === 'address') {
-      const key = pickTarget.key;
+  function applyCoordinate(p: { lat: number; lon: number }, target: PickTarget) {
+    if (!target) return;
+    if (target.kind === 'address') {
+      const key = target.key;
       saveGeocacheEntry(key, p.lat, p.lon);
       setGeoMap((prev) => ({
         ...prev,
@@ -480,13 +484,95 @@ export default function App() {
         },
       }));
       setPickTarget(null);
-    } else if (pickTarget.kind === 'school') {
+    } else if (target.kind === 'school') {
       setSchool((s) => ({ ...s, lat: roundCoord(p.lat), lon: roundCoord(p.lon) }));
       setPickTarget(null);
-    } else if (pickTarget.kind === 'depot') {
-      setVehicles((vs) => vs.map((v) => (v.id === pickTarget.vehicleId ? { ...v, depot: { ...v.depot, lat: roundCoord(p.lat), lon: roundCoord(p.lon) } } : v)));
+    } else if (target.kind === 'depot') {
+      setVehicles((vs) =>
+        vs.map((v) => (v.id === target.vehicleId ? { ...v, depot: { ...v.depot, lat: roundCoord(p.lat), lon: roundCoord(p.lon) } } : v)),
+      );
       setPickTarget(null);
     }
+  }
+
+  function onMapPick(p: { lat: number; lon: number }) {
+    if (!pickTarget) return;
+    applyCoordinate(p, pickTarget);
+  }
+
+  async function runMapSearch() {
+    if (!region) return;
+    const q = mapQuery.trim();
+    if (!q) {
+      setMapSuggestions([]);
+      setMapSearchEmpty(false);
+      return;
+    }
+    try {
+      const geo = geocoderRef.current ?? (await ensureGeocoder(region));
+      const sug = geo.suggest(q, 8);
+      setMapSuggestions(sug);
+      setMapSearchEmpty(sug.length === 0);
+    } catch (e) {
+      setError(String((e as Error).message || e));
+    }
+  }
+
+  function pickSuggestion(s: GeoSuggestion) {
+    const pt = { lat: s.lat, lon: s.lon };
+    setSearchPoint(pt);
+    setMapSuggestions([]);
+    setMapSearchEmpty(false);
+    if (pickTarget) applyCoordinate(pt, pickTarget);
+  }
+
+  function mapSearchUI() {
+    return (
+      <div className="map-search-wrap">
+        <form
+          className="map-search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void runMapSearch();
+          }}
+        >
+          <label className="sr-only" htmlFor="map-search-input">
+            Cerca via o civico sulla mappa
+          </label>
+          <input
+            id="map-search-input"
+            value={mapQuery}
+            onChange={(e) => setMapQuery(e.target.value)}
+            placeholder="Cerca via o civico sulla mappa (es. Strada Cedogno 3)"
+          />
+          <button id="map-search-btn" type="submit" className="btn secondary small">
+            Cerca
+          </button>
+        </form>
+        {mapSuggestions.length > 0 && (
+          <ul className="map-search-results" aria-label="Risultati ricerca mappa">
+            {mapSuggestions.map((sg, i) => (
+              <li key={sg.kind + '-' + sg.street + '-' + sg.num + '-' + sg.city + '-' + i}>
+                <button type="button" className="map-suggestion" onClick={() => pickSuggestion(sg)}>
+                  <span className={'badge ' + (sg.kind === 'address' ? 'ok' : 'warn')}>
+                    {sg.kind === 'address' ? 'indirizzo' : 'via'}
+                  </span>
+                  <span>{sg.label}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {mapSearchEmpty && (
+          <p className="small muted">Nessun risultato: prova con il nome della via o «via, comune».</p>
+        )}
+        {searchPoint && pickTarget?.kind === 'address' && (
+          <p className="small muted">
+            Posizione scelta: {searchPoint.lat.toFixed(5)}, {searchPoint.lon.toFixed(5)}
+          </p>
+        )}
+      </div>
+    );
   }
 
   // ---- stops per direzione ----
@@ -566,6 +652,8 @@ export default function App() {
     sessionRef.current?.terminate();
     sessionRef.current = null;
     pathCacheRef.current.clear();
+    setSearchPoint(null);
+    setMapSuggestions([]);
     const abort = new AbortController();
     abortRef.current = abort;
     setStep('results');
@@ -1486,6 +1574,7 @@ export default function App() {
 
             <section className="card map-card">
               <h3>Mappa</h3>
+              {mapSearchUI()}
               {pickTarget?.kind === 'address' && (
                 <p className="small badge warn">
                   Clicca sulla mappa per posizionare «{addrLabel(pickTarget.key)}» (oppure trascina il segnaposto)
@@ -1506,6 +1595,7 @@ export default function App() {
                   maxzoom={region.maxzoom}
                   pickMode={!!pickTarget}
                   pickPoint={pickPoint || mapCenterPick}
+                  focusPoint={searchPoint}
                   onPick={onMapPick}
                   onReady={(m) => (mapRef.current = m)}
                   height={420}
@@ -1857,6 +1947,7 @@ export default function App() {
           {region && (
             <section className="card map-card">
               <h3>Mappa (scuola e rimesse)</h3>
+              {mapSearchUI()}
               {pickTarget && (
                 <p className="small badge warn">
                   Clicca sulla mappa (o trascina il segnaposto) per:{' '}
@@ -1873,6 +1964,7 @@ export default function App() {
                 maxzoom={region.maxzoom}
                 pickMode={!!pickTarget}
                 pickPoint={pickPoint}
+                focusPoint={searchPoint}
                 onPick={onMapPick}
                 markers={[
                   { lon: school.lon, lat: school.lat, label: '🏫', color: '#14532d', kind: 'school', title: school.name },

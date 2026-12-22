@@ -36,6 +36,17 @@ export interface GeoResult {
   normQuery: string;
 }
 
+export interface GeoSuggestion {
+  kind: 'address' | 'street';
+  label: string;
+  street: string;
+  num: string;
+  city: string;
+  lat: number;
+  lon: number;
+  conf: number;
+}
+
 export const SOGLIA_TROVATO = 0.85;
 export const SOGLIA_DUBBIO = 0.55;
 
@@ -130,6 +141,147 @@ export class Geocoder {
     if (this.cache.size > 5000) this.cache.clear();
     this.cache.set(key, result);
     return result;
+  }
+
+  /**
+   * Suggerimenti per la ricerca sulla mappa: indirizzi (via+civico) e strade (centroide per comune).
+   * Accetta "Via X 12", "Via X" oppure "Via X, Comune".
+   */
+  suggest(input: string, limit = 8): GeoSuggestion[] {
+    const raw = String(input ?? '').trim();
+    if (!raw) return [];
+    let text = raw;
+    let city = '';
+    const comma = raw.lastIndexOf(',');
+    if (comma > 0) {
+      city = raw.slice(comma + 1).trim();
+      text = raw.slice(0, comma).trim();
+    }
+    const { street, num } = splitCivico(text);
+    const ns = norm(street);
+    const nn = normNum(num);
+    const nc = norm(city);
+    if (!ns) return [];
+    const out = new Map<string, GeoSuggestion>();
+    if (nn) {
+      const res = this.find({ street, num, city });
+      for (const c of res.candidates) {
+        out.set(`a:${c.street}|${c.num}|${c.city}`, {
+          kind: 'address',
+          label: `${titleCaseStreet(c.street)} ${c.num}, ${c.city}`,
+          street: c.street,
+          num: c.num,
+          city: c.city,
+          lat: c.lat,
+          lon: c.lon,
+          conf: c.conf,
+        });
+      }
+    }
+    const addStreet = (streetNorm: string, cityName: string, lat: number, lon: number, conf: number) => {
+      const key = `s:${streetNorm}|${cityName}`;
+      if (out.has(key)) return;
+      if (nn && out.size >= limit) return;
+      out.set(key, {
+        kind: 'street',
+        label: `${titleCaseStreet(streetNorm)}, ${cityName}`,
+        street: streetNorm,
+        num: '',
+        city: cityName,
+        lat,
+        lon,
+        conf,
+      });
+    };
+    // match esatto sulla via (aggregato per comune)
+    if (!nn) {
+      const exact = rowsFrom(
+        this.db,
+        'SELECT street_norm, city, count(*) AS c, avg(lat) AS lat, avg(lon) AS lon FROM addr WHERE street_norm = ? GROUP BY street_norm, city LIMIT 20',
+        [ns],
+      ) as unknown as { street_norm: string; city: string; c: number; lat: number; lon: number }[];
+      for (const r of exact) {
+        if (nc && norm(r.city) !== nc) continue;
+        addStreet(r.street_norm, r.city, r.lat, r.lon, 1);
+      }
+    }
+    // FTS5 sulle vie: aggrega per via+comune
+    const tokens = ns.split(/s+/).filter((t) => /^[a-z0-9]+$/.test(t));
+    if (tokens.length && (!nn || out.size < 3)) {
+      const tryFts = (expr: string): RawRow[] =>
+        rowsFrom(
+          this.db,
+          `SELECT a.street_norm, a.city, a.lat, a.lon
+           FROM addr_fts JOIN addr a ON a.id = addr_fts.rowid
+           WHERE addr_fts MATCH ? AND a.street_norm <> '' ORDER BY bm25(addr_fts) LIMIT 200`,
+          [expr],
+        );
+      let rows: RawRow[] = [];
+      try {
+        rows = tryFts(tokens.map((t) => `"${t}"*`).join(' AND '));
+        if (!rows.length && tokens.length > 1) rows = tryFts(tokens.map((t) => `"${t}"*`).join(' OR '));
+      } catch {
+        rows = [];
+      }
+      const agg = new Map<string, { street: string; city: string; n: number; lat: number; lon: number }>();
+      for (const r of rows) {
+        if (nc && norm(r.city) !== nc) continue;
+        const k = `${r.street_norm}|${r.city}`;
+        const cur = agg.get(k);
+        if (!cur) agg.set(k, { street: r.street_norm, city: r.city, n: 1, lat: r.lat, lon: r.lon });
+        else {
+          cur.n++;
+          cur.lat += r.lat;
+          cur.lon += r.lon;
+        }
+      }
+      const ranked = [...agg.values()]
+        .map((x) => ({
+          ...x,
+          lat: x.lat / x.n,
+          lon: x.lon / x.n,
+          score: diceBigrams(ns, x.street) * (ns === x.street ? 1.03 : 1) + (nc && norm(x.city) === nc ? 0.04 : 0),
+        }))
+        .filter((x) => x.score >= 0.5)
+        .sort((a, b) => b.score - a.score || b.n - a.n || a.street.localeCompare(b.street));
+      for (const r of ranked.slice(0, limit)) addStreet(r.street, r.city, r.lat, r.lon, Math.min(0.95, r.score));
+    }
+    // fallback fuzzy: ogni parola della query deve somigliare a una parola della via (refusi/parziali)
+    if (out.size < 3) {
+      const qTokens = ns.split(/\s+/).filter(Boolean);
+      const candidates: { street: string; score: number }[] = [];
+      for (const st of this.allStreets()) {
+        const words = st.street.split(' ');
+        let sum = 0;
+        let ok = true;
+        for (const t of qTokens) {
+          let best = 0;
+          for (const w of words) {
+            const sc = w === t ? 1 : w.startsWith(t) || t.startsWith(w) ? 0.95 : diceBigrams(t, w);
+            if (sc > best) best = sc;
+          }
+          if (best < 0.65) {
+            ok = false;
+            break;
+          }
+          sum += best;
+        }
+        if (ok) candidates.push({ street: st.street, score: sum / qTokens.length });
+      }
+      candidates.sort((a, b) => b.score - a.score || a.street.localeCompare(b.street));
+      for (const st of candidates.slice(0, 6)) {
+        const rows = rowsFrom(
+          this.db,
+          'SELECT city, count(*) AS c, avg(lat) AS lat, avg(lon) AS lon FROM addr WHERE street_norm = ? GROUP BY city LIMIT 8',
+          [st.street],
+        ) as unknown as { city: string; c: number; lat: number; lon: number }[];
+        for (const r of rows) {
+          if (nc && norm(r.city) !== nc) continue;
+          addStreet(st.street, r.city, r.lat, r.lon, 0.7 * st.score);
+        }
+      }
+    }
+    return [...out.values()].sort((a, b) => (a.kind === b.kind ? b.conf - a.conf : a.kind === 'address' ? -1 : 1)).slice(0, limit);
   }
 
   private search(q: { street: string; num: string; city: string }, ns: string, nn: string, nc: string): GeoResult {
@@ -259,14 +411,19 @@ export class Geocoder {
     return this.finish(scored, q, ns, nn, nc);
   }
 
-  private fuzzyStreets(ns: string): { street: string }[] {
+  private allStreets(): { street: string; tokens: string; len: number }[] {
     if (!this.streets) {
       const rows = rowsFrom(this.db, "SELECT street_norm, count(*) AS c FROM addr WHERE street_norm <> '' GROUP BY street_norm", []);
       this.streets = rows.map((r) => ({ street: r.street_norm, tokens: r.street_norm, len: r.street_norm.length }));
     }
+    return this.streets;
+  }
+
+  private fuzzyStreets(ns: string): { street: string }[] {
+    const all = this.allStreets();
     const out: { street: string; score: number }[] = [];
     const tol = Math.max(3, Math.floor(ns.length * 0.35));
-    for (const st of this.streets) {
+    for (const st of all) {
       if (Math.abs(st.len - ns.length) > tol) continue;
       const d = diceBigrams(ns, st.tokens);
       if (d >= 0.6) out.push({ street: st.street, score: d });

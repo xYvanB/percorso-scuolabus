@@ -188,4 +188,24 @@ test('file mock Excel: mappatura automatica, righe da sistemare, dubbio e non tr
   // conferma del candidato proposto
   await page.getByRole('button', { name: /Usa piazza matteotti 14, Bazzano/ }).click();
   await expect(page.getByText('17/18 indirizzi pronti')).toBeVisible();
+
+  // ricerca sulla mappa: via senza civico → risultati «via», clic centra a zoom 15
+  await page.fill('#map-search-input', 'Strada Cedogno');
+  await page.click('#map-search-btn');
+  await expect(page.locator('.map-suggestion').first()).toContainText('Strada Cedogno, Cedogno');
+  await page.locator('.map-suggestion').first().click();
+  await expect(page.locator('.map-marker-focus')).toHaveCount(1);
+  await expect
+    .poll(async () => Number(await page.locator('.map-card .map-view').last().getAttribute('data-zoom')))
+    .toBeGreaterThan(14.5);
+
+  // correzione con la ricerca: segna il non trovato e usa un indirizzo suggerito
+  const notFound = page.locator('.addr-item').filter({ hasText: 'non trovato' });
+  await notFound.getByRole('button', { name: 'Segna sulla mappa' }).click();
+  await page.fill('#map-search-input', 'Piazza Matteotti 14');
+  await page.click('#map-search-btn');
+  await expect(page.locator('.map-suggestion').first()).toContainText('Piazza Matteotti 14, Bazzano');
+  await page.locator('.map-suggestion').first().click();
+  await expect(page.getByText('18/18 indirizzi pronti')).toBeVisible();
+  await expect(page.locator('.addr-item .badge').filter({ hasText: 'segnato sulla mappa' })).toHaveCount(1);
 });

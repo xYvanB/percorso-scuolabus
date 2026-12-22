@@ -157,3 +157,11 @@ th { background: #f1f4f8; font-weight: 600; }
 
 .map-placeholder { display: flex; align-items: center; justify-content: center; min-height: 320px; color: var(--muted); }
 .playground-wrap { min-height: 85vh; }
+
+.map-marker-focus { background: #fff; color: #b45309; width: 26px; height: 26px; font-size: 1rem; border-color: #b45309; }
+.map-search { display: flex; gap: .4rem; margin: .4rem 0; }
+.map-search input { flex: 1; min-width: 0; }
+.map-search-results { list-style: none; margin: 0 0 .5rem; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: #fff; max-height: 220px; overflow-y: auto; }
+.map-search-results li + li { border-top: 1px solid var(--line); }
+.map-suggestion { display: flex; gap: .45rem; align-items: center; width: 100%; text-align: left; font: inherit; background: none; border: none; padding: .4rem .55rem; cursor: pointer; }
+.map-suggestion:hover, .map-suggestion:focus-visible { background: #eef2f7; }

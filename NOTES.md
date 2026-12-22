@@ -268,3 +268,18 @@ decisioni prese dove la specifica era ambigua.
   polilinea >5 punti). E2E: `data-route-points > 300` in andata e ritorno, `data-zoom > 12.5` in picking.
   `npx vitest run` **51/51**, `npx playwright test` **8/8**, `tsc --noEmit` pulito, build 11 pagine,
   Lighthouse `/app` 98/100, `/playground` 99/100 (accessibilità 100).
+
+## Mappa iniziale + ricerca sulla mappa (2026-12-22)
+
+- **Mappa vuota sotto z12**: con `source.minzoom = 12` MapLibre non carica nulla se lo zoom mappa è <12 (geocode/config
+  partivano a ~10.6 = solo sfondo + controlli). Rimesso `source minzoom = minzoom` (archivio z0–15) e vista iniziale
+  della regione forzata a **z≥12** sul centro bbox (fitBounds poi jumpTo se <12): mappa piena con nomi da subito;
+  zoomando sotto 12 spariscono solo i nomi (tile z10/11 senza `name`).
+- **Ricerca mappa** (`Geocoder.suggest(query, 8)`): accetta «Via X 12», «Via X» o «Via X, Comune»; indirizzi con civico
+  (via `find`, candidati `kind:'address'`) e vie aggregate per comune con centroide (`kind:'street'`, match esatto +
+  FTS5 + fallback per parola con Dice/prefisso ≥0.65 → refusi tipo «Via Galilei» → «Via Galileo Galilei»).
+  UI in step 2 e 3 sopra la mappa: input + Cerca + lista risultati; clic → marker 🔍 e zoom 15; se c'è un target di
+  picking attivo (indirizzo/scuola/rimessa) assegna subito la coordinata (salva cache/campo e chiude il picking).
+- Test: geocoder 12 test (suggest indirizzo/via/città/vuoto), e2e mock esteso: ricerca via → zoom >14.5 + marker,
+  poi Segna sulla mappa + ricerca «Piazza Matteotti 14» → 18/18 pronti con «segnato sulla mappa».
+  `npx vitest run` **52/52**, `npx playwright test` **8/8**, `tsc` pulito, build 11 pagine.

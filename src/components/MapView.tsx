@@ -37,6 +37,8 @@ export interface MapViewProps {
   fitToContent?: boolean;
   pickMode?: boolean;
   pickPoint?: LatLon | null;
+  /** punto evidenziato dalla ricerca mappa (lente) */
+  focusPoint?: LatLon | null;
   onPick?: (p: LatLon) => void;
   onReady?: (map: MlMap) => void;
   height?: number;
@@ -61,8 +63,7 @@ function basemapStyle(
       pm: {
         type: 'vector',
         tiles: [`pmtiles://${absMapUrl}/{z}/{x}/{y}`],
-        // sotto z12 i nomi delle strade non sono nelle tile: overzoom dai z12 per averli anche nella vista d'insieme
-        minzoom: Math.min(Math.max(minzoom, 12), maxzoom),
+        minzoom,
         maxzoom,
         bounds: bbox,
         attribution: '© OpenStreetMap contributors · Protomaps',
@@ -246,6 +247,7 @@ export default function MapView({
   fitToContent,
   pickMode,
   pickPoint,
+  focusPoint,
   onPick,
   onReady,
   height = 460,
@@ -255,6 +257,7 @@ export default function MapView({
   const mapRef = useRef<MlMap | null>(null);
   const markerObjs = useRef<Marker[]>([]);
   const pickMarker = useRef<Marker | null>(null);
+  const focusMarker = useRef<Marker | null>(null);
   const pickModeRef = useRef(pickMode);
   pickModeRef.current = pickMode;
   const lastFitKey = useRef('');
@@ -333,6 +336,13 @@ export default function MapView({
             ],
             { padding: 16, animate: false },
           );
+          // sotto z12 le tile Protomaps non hanno i nomi delle strade: vista iniziale almeno a z12
+          if (map.getZoom() < 12) {
+            map.jumpTo({
+              center: [(initialBbox[0] + initialBbox[2]) / 2, (initialBbox[1] + initialBbox[3]) / 2],
+              zoom: 12,
+            });
+          }
         }
       }
       map.addSource('overlay', {
@@ -376,6 +386,8 @@ export default function MapView({
       markerObjs.current = [];
       pickMarker.current?.remove();
       pickMarker.current = null;
+      focusMarker.current?.remove();
+      focusMarker.current = null;
       map.remove();
       mapRef.current = null;
     };
@@ -465,6 +477,24 @@ export default function MapView({
       }
     }
   }, [pickPoint]);
+
+  // marker della ricerca mappa (lente): centra e ingrandisce
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    focusMarker.current?.remove();
+    focusMarker.current = null;
+    if (focusPoint) {
+      const el = document.createElement('div');
+      el.className = 'map-marker map-marker-focus';
+      el.textContent = '🔍';
+      el.title = 'Risultato ricerca';
+      focusMarker.current = new Marker({ element: el, anchor: 'center' })
+        .setLngLat([focusPoint.lon, focusPoint.lat])
+        .addTo(map);
+      map.easeTo({ center: [focusPoint.lon, focusPoint.lat], zoom: Math.max(map.getZoom(), 15) });
+    }
+  }, [focusPoint]);
 
   // modalità picking: cursore + zoom da vicino se non c'è ancora un punto
   useEffect(() => {

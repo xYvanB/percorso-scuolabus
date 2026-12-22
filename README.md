@@ -70,6 +70,8 @@ LICENSE · NOTICE · NOTES.md
 - **Mappa leggibile**: etichette di vie e luoghi (Noto Sans Regular/Italic in `public/fonts/`, nessun CDN); i percorsi sono
   polilinee stradali ricostruite dal grafo (Dijkstra con predecessori) per andata e ritorno, non linee rette.
   In picking (indirizzo/scuola/rimessa) la mappa va a zoom 13 e il segnaposto è trascinabile; il clic imposta il punto.
+  **Ricerca sulla mappa** (step 2 e 3): via/civico → suggerimenti («indirizzo» o «via» con centroide per comune),
+  clic centra a zoom 15 con lente; se stai correggendo un indirizzo/scuola/rimessa il risultato viene usato subito.
 - **Grafo stradale** (`net.ts` + `net.worker.ts`): legge le tile PMTiles z15 del bbox tappe+3 km (layer `roads`),
   velocità per `kind` (highway 85, major 60, medium 45, minor 30, service 22 km/h), sensi unici, grafo CSR in typed
   arrays, snap su griglia ~110 m (raggio 350 m), Dijkstra con heap binario → matrice distanze/tempi × `coef`.

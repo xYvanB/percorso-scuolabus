@@ -83,6 +83,19 @@ describe('Geocoder.find() su fixture finto', () => {
     expect(geo.find({ street: '', num: '' }).status).toBe('non_trovato');
   });
 
+  it('suggest(): indirizzi con civico e strade per la ricerca sulla mappa', () => {
+    const a = geo.suggest('Via Prova 12/A');
+    expect(a[0].kind).toBe('address');
+    expect(a[0].label).toBe('Via Prova 12a, Borgo Prova');
+    const st = geo.suggest('Via Galilei');
+    expect(st.some((x) => x.kind === 'street' && x.street === 'via galileo galilei' && x.city === 'Borgo Prova')).toBe(true);
+    const filt = geo.suggest('Via Roma, Valle Finta');
+    expect(filt.length).toBeGreaterThan(0);
+    expect(filt.every((x) => x.city === 'Valle Finta')).toBe(true);
+    expect(geo.suggest('')).toEqual([]);
+    expect(geo.suggest('Piazza della Vittoria').some((x) => x.kind === 'street')).toBe(true);
+  });
+
   it('addressKey e parseQuery: solo indirizzo normalizzato, niente nomi', () => {
     expect(addressKey({ street: 'Via Prova', num: '12/A', city: 'Borgo Prova' })).toBe('via prova|12a|borgo prova');
     expect(parseQuery('Via Roma 12, Biella')).toEqual({ street: 'Via Roma', num: '12', city: 'Biella' });

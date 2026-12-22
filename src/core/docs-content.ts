@@ -101,7 +101,7 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
       },
       {
         h: 'Scegliere un punto sulla mappa',
-        p: 'Quando scegli un indirizzo, la scuola o la rimessa la mappa va a zoom 13 (si leggono vie e luoghi), mostra il segnaposto trascinabile: clicca sulla mappa oppure trascina il segnaposto; le coordinate aggiornate compaiono sotto la mappa.',
+        p: 'Quando scegli un indirizzo, la scuola o la rimessa la mappa va a zoom 13 (si leggono vie e luoghi), mostra il segnaposto trascinabile: clicca sulla mappa oppure trascina il segnaposto; le coordinate aggiornate compaiono sotto la mappa. In alternativa usa la ricerca sopra la mappa: scrivi via e civico (o solo la via) e scegli un risultato: la mappa ci va sopra e, se stai correggendo un indirizzo/scuola/rimessa, usa subito quel punto.',
       },
       {
         h: 'Cache e privacy',
