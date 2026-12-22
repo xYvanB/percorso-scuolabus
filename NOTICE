@@ -1,0 +1,13 @@
+Attribuzioni dati e componenti
+
+- Dati geografici: © OpenStreetMap contributors, disponibili secondo Open Data Commons
+  Open Database License (ODbL) 1.0 — https://www.openstreetmap.org/copyright
+- Tile vettoriali e schema: © Protomaps (basemaps v5, https://protomaps.com) —
+  schema dati derivato da Protomaps, licenza ODbL per i dati OSM.
+- Librerie: MapLibre GL JS (BSD-3-Clause), PMTiles (BSD-3-Clause), sql.js (MIT,
+  SQLite in WebAssembly, pubblico dominio), SheetJS Community Edition (Apache-2.0),
+  Astro (MIT), React (MIT).
+
+I dataset pubblicati in public/data/ sono derivati dalle tile Protomaps del giorno
+indicato nel manifest (campo "build"). Il foglio di marcia stampato riporta
+"© OpenStreetMap contributors".

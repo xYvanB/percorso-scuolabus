@@ -1,0 +1,7 @@
+---
+import Base from '../layouts/Base.astro';
+import App from '../components/App.tsx';
+---
+<Base title="App" description="Carica gli indirizzi, geocodifica, calcola i percorsi e stampa il foglio di marcia.">
+  <App client:only="react" />
+</Base>

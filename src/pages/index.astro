@@ -1,0 +1,32 @@
+---
+import Base from '../layouts/Base.astro';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+<Base title="Ottimizzatore di percorsi scuolabus nel browser">
+  <section class="card">
+    <h1>Percorsi scuolabus ottimizzati, senza caricare niente online</h1>
+    <p>
+      Carichi l'Excel con i bambini, geocodifichi gli indirizzi con i civici OpenStreetMap,
+      calcoli andata e ritorno su più scuolabus e stampi il foglio di marcia per l'autista.
+      Tutto nel browser: nessun upload, nessun account.
+    </p>
+    <p><a class="btn" href={`${base}/app/`}>Apri l'app</a></p>
+  </section>
+  <section class="card">
+    <h2>Come funziona</h2>
+    <ol>
+      <li><strong>Importa</strong> un file .xlsx/.xls/.csv (anteprima e mappatura colonne guidata).</li>
+      <li><strong>Geocodifica</strong> gli indirizzi con l'indice civici locale della tua area; correggi a mano i dubbi sulla mappa.</li>
+      <li><strong>Configura</strong> scuolabus (posti, carrozzine, accompagnatore), scuola e orari.</li>
+      <li><strong>Calcola</strong> andata e ritorno: prima i veicoli minimi, poi km o tempo minimi.</li>
+      <li><strong>Stampa</strong> il foglio di marcia e scarica l'Excel.</li>
+    </ol>
+  </section>
+  <section class="card">
+    <h2>Privacy per costruzione</h2>
+    <p>
+      I nomi dei bambini non vengono mai salvati in cache né inviati altrove. Le uniche richieste di rete
+      sono i file statici dell'app e i dataset dell'area scelta. <a href={`${base}/privacy/`}>Dettagli</a>.
+    </p>
+  </section>
+</Base>

@@ -1,0 +1,18 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Privacy">
+  <h1>Privacy in 10 righe</h1>
+  <ol>
+    <li>I dati che carichi (nomi, indirizzi, orari) restano nel tuo browser.</li>
+    <li>Non c'è backend, non c'è account, non c'è analytics né telemetria.</li>
+    <li>Le uniche richieste di rete sono GET a file statici: l'app, la mappa e l'indice indirizzi.</li>
+    <li>L'indice indirizzi contiene solo vie e civici OpenStreetMap, non i tuoi bambini.</li>
+    <li>La cache di geocoding salva solo «indirizzo normalizzato → coordinate».</li>
+    <li>I nomi dei bambini non vengono scritti in localStorage/IndexedDB.</li>
+    <li>Veicoli, scuola, mappature colonne e correzioni restano sul tuo dispositivo.</li>
+    <li>Lo scenario completo con i nomi lo scarichi tu come file JSON, se ti serve.</li>
+    <li>Il service worker mette in cache i file dell'area scelta per l'uso offline.</li>
+    <li>La stampa/PDF avviene con il motore del browser: nessun server.</li>
+  </ol>
+</Base>

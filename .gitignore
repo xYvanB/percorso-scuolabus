@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.astro/
+.tools/
+.DS_Store
+playwright-report/
+test-results/
+*.log
+# dataset locali grandi (in genere arrivano dalle release)
+public/data/*.pmtiles
+public/data/*.sqlite
+public/data/*.sqlite-journal
