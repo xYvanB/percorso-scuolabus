@@ -1,0 +1,118 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import initSqlJs, { type SqlJsStatic } from 'sql.js';
+import { Geocoder, addressKey, parseQuery } from '../geocoder';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '../../..');
+const FIXTURE = path.join(HERE, 'fixtures/addr-test.sqlite');
+
+let SQL: SqlJsStatic;
+let geo: Geocoder;
+
+beforeAll(async () => {
+  SQL = await initSqlJs({ locateFile: (f) => path.join(ROOT, 'node_modules/sql.js/dist', f) });
+  geo = Geocoder.fromBytes(new Uint8Array(fs.readFileSync(FIXTURE)), SQL);
+});
+
+afterAll(() => geo?.close());
+
+describe('Geocoder.find() su fixture finto', () => {
+  it('match esatto via+civico → trovato con conf 1', () => {
+    const r = geo.find({ street: 'Via Prova', num: '12/A', city: 'Borgo Prova' });
+    expect(r.status).toBe('found');
+    expect(r.conf).toBe(1);
+    expect(r.best?.street).toBe('via prova');
+    expect(r.best?.num).toBe('12a');
+    expect(r.best?.city).toBe('Borgo Prova');
+    expect(r.best?.lat).toBeCloseTo(45.502, 3);
+  });
+
+  it('accetta abbreviazioni e "12 bis"', () => {
+    const r = geo.find({ street: 'v. Prova', num: '12 bis', city: 'Borgo Prova' });
+    expect(r.status).toBe('found');
+    expect(r.best?.num).toBe('12bis');
+    const p = geo.find({ street: 'P.za della Vittoria', num: '1', city: 'Borgo Prova' });
+    expect(p.status).toBe('found');
+    expect(p.best?.street).toBe('piazza della vittoria');
+  });
+
+  it('sceglie il comune giusto quando la via esiste in due comuni', () => {
+    const a = geo.find({ street: 'Via Prova', num: '3', city: 'Borgo Prova' });
+    const b = geo.find({ street: 'Via Prova', num: '3', city: 'Valle Finta' });
+    expect(a.best?.city).toBe('Borgo Prova');
+    expect(b.best?.city).toBe('Valle Finta');
+    expect(a.best?.lat).not.toBeCloseTo(b.best!.lat, 2);
+  });
+
+  it('refuso lieve sulla via → trovato con conf >= 0.85', () => {
+    const r = geo.find('Via Provaa 12/A');
+    expect(r.status).toBe('found');
+    expect(r.conf).toBeGreaterThanOrEqual(0.85);
+  });
+
+  it('civico sbagliato → mai "trovato" (dubbio o non trovato)', () => {
+    const r = geo.find({ street: 'Via Prova', num: '999', city: 'Borgo Prova' });
+    expect(r.status).not.toBe('found');
+    expect(r.conf).toBeLessThan(0.85);
+  });
+
+  it('via inesistente → non_trovato', () => {
+    const r = geo.find('Via completamente inesistente 5');
+    expect(r.status).toBe('non_trovato');
+    expect(r.best).toBeNull();
+  });
+
+  it('via senza civico → trovato 0.90', () => {
+    const r = geo.find({ street: 'Via Galileo Galilei', city: 'Borgo Prova' });
+    expect(r.status).toBe('found');
+    expect(r.conf).toBeCloseTo(0.93, 2);
+  });
+
+  it('ambiguità tra comuni senza comune indicato → dubbio, non trovato', () => {
+    const r = geo.find('Via Roma 1');
+    expect(r.candidates.length).toBeGreaterThanOrEqual(2);
+    expect(r.status).toBe('dubbio');
+  });
+
+  it('query vuota → non_trovato senza errori', () => {
+    expect(geo.find('').status).toBe('non_trovato');
+    expect(geo.find({ street: '', num: '' }).status).toBe('non_trovato');
+  });
+
+  it('addressKey e parseQuery: solo indirizzo normalizzato, niente nomi', () => {
+    expect(addressKey({ street: 'Via Prova', num: '12/A', city: 'Borgo Prova' })).toBe('via prova|12a|borgo prova');
+    expect(parseQuery('Via Roma 12, Biella')).toEqual({ street: 'Via Roma', num: '12', city: 'Biella' });
+    const r = geo.find('Via Roma 1, Valle Finta');
+    expect(r.best?.city).toBe('Valle Finta');
+  });
+});
+
+const REAL_DB = path.join(ROOT, 'public/data/addr-biella.sqlite');
+const SAMPLE = path.join(ROOT, 'public/data/prova-30.json');
+const hasReal = fs.existsSync(REAL_DB) && fs.existsSync(SAMPLE);
+
+describe.skipIf(!hasReal)('Geocoder.find() su dataset reale (30 indirizzi campione)', () => {
+  it('ne trova almeno 28 su 30 entro 60 m dalle coordinate attese', () => {
+    const sample = JSON.parse(fs.readFileSync(SAMPLE, 'utf8')) as {
+      righe: { via: string; civico: string; comune: string; atteso: { lat: number; lon: number } }[];
+    };
+    const g = Geocoder.fromBytes(new Uint8Array(fs.readFileSync(REAL_DB)), SQL);
+    let found = 0;
+    let near = 0;
+    for (const row of sample.righe) {
+      const r = g.find({ street: row.via, num: row.civico, city: row.comune });
+      if (r.status === 'found') found++;
+      if (r.best && r.status !== 'non_trovato') {
+        const dLat = Math.abs(r.best.lat - row.atteso.lat) * 111320;
+        const dLon = Math.abs(r.best.lon - row.atteso.lon) * 111320 * Math.cos((row.atteso.lat * Math.PI) / 180);
+        if (Math.hypot(dLat, dLon) < 60) near++;
+      }
+    }
+    expect(found).toBeGreaterThanOrEqual(28);
+    expect(near).toBeGreaterThanOrEqual(28);
+    g.close();
+  });
+});

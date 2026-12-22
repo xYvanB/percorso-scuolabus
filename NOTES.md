@@ -33,3 +33,42 @@ decisioni prese dove la specifica era ambigua.
 - Icone PNG 192/512: generate in fase 6 con ImageMagick locale (nessun servizio esterno).
 - `public/sw.js` non fa precache dei bundle hashed (non noti a build time): li mette in cache al primo fetch
   (cache-first da lì in poi).
+
+## Fase 2 · Dati + net + geocoder + playground
+
+**Cosa funziona**
+- `data-build/build.mjs` (Node + better-sqlite3 + pmtiles + pbf/PbfReader + @mapbox/vector-tile):
+  estrazione Biella documentata in `data-build/README.md` (`pmtiles extract` build Protomaps 2026-12-22,
+  bbox 7.82,45.45,8.32,45.82, z10–15). Output: **73 846 civici**, via nota 77,9%, 145 comuni, SQLite 8,13 MB;
+  `regions.json`, `map-biella.pmtiles` (22,3 MB, gitignored) e `prova-30.json` (30 indirizzi di Biella,
+  nomi finti).
+- `src/core/norm.mjs` (+ `.d.ts`): `norm`, `normNum`, `splitCivico`, `diceBigrams`; importata sia dal build
+  sia dal browser (una sola implementazione).
+- `src/core/geocoder.ts`: sql.js + FTS5 (`bm25`), match esatto via+civico → FTS → rerank Dice → fallback
+  fuzzy (refusi); soglie 0.85/0.55; ambiguità tra comuni declassata a "dubbio"; chiave cache = indirizzo
+  normalizzato (nessun nome).
+- `src/core/net.ts` + `net.worker.ts`: grafo CSR dai `roads` z15 (velocità per kind, oneway ±1, esclusi
+  path/other), fusione nodi 0,75 m + planarizzazione dei tagli di tile (senza questo ogni tile era un'isola:
+  da 1841 a 86 componenti, 35,7k/36,6k nodi nel bbox di prova), snap griglia 110 m raggio 350 m, matrice
+  Dijkstra × coef con heap binario, progressi `tiles/graph/matrix`, annullamento via terminate/AbortSignal.
+- `/playground`: carica `regions.json` → sql.js wasm locale → 30 indirizzi → tabella esiti; ricerca libera.
+
+**Verificato davvero**
+- `npm test` → 3 file di test (norm 6, geocoder 11, net 6), tutti verdi.
+- Playwright headless su `astro preview`: `/playground/` mostra 30 righe, **30 trovati / 0 dubbi / 0 non
+  trovati, 30 entro 80 m**, zero richieste esterne, zero errori console.
+- Test reale `net.ts` su PMTiles Biella: 36 600 nodi, 79 540 archi, load 465 ms, matrice 3×3 13 ms.
+
+**Decisioni / presupposti**
+- Protomaps v5 a z15: i civici sono in `buildings kind=address` con `addr_housenumber`; i comuni si leggono
+  da `places` a z10–14 (`kind_detail=city/town/village`); **il CAP non esiste nelle tile** → `cap=''`.
+- I dataset pesanti stanno in `.gitignore` e vanno come asset di release; il workflow Pages li scaricherà in
+  `public/data/` (URL relativi nel manifest, quindi stessa origine a runtime; in CSP restano le origini
+  release come richiesto).
+- CSP: Astro 7 emette da solo `<meta http-equiv="content-security-policy">` con gli hash degli script inline
+  delle isole React; ho usato `security.csp` con le direttive della specifica + `script-src 'self'
+  'wasm-unsafe-eval' 'sha256-…'` (`wasm-unsafe-eval` serve a sql.js; senza, Chrome blocca il WASM).
+  `style-src 'self' 'unsafe-inline'` come da specifica.
+- `pbf` 5.2.1 esporta `PbfReader` (non `Pbf` di default): verificato in `node_modules/pbf`.
+- Il fixture dei test geocoder (`src/core/__tests__/fixtures/addr-test.sqlite`, 32 KB) è finto e committato
+  così `npm test` passa anche senza dataset.

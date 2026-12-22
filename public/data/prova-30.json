@@ -1,0 +1,305 @@
+{
+  "comune": "Biella",
+  "righe": [
+    {
+      "nome": "Bambino 01",
+      "via": "Corso 53 Fanteria",
+      "civico": "2",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5529422,
+        "lon": 8.0564386
+      }
+    },
+    {
+      "nome": "Bambino 02",
+      "via": "Corso Alcide De Gasperi",
+      "civico": "46g",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5548354,
+        "lon": 8.0592093
+      }
+    },
+    {
+      "nome": "Bambino 03",
+      "via": "Corso Europa",
+      "civico": "3a",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5538625,
+        "lon": 8.069002
+      }
+    },
+    {
+      "nome": "Bambino 04",
+      "via": "Corso Guido Alberto Rivetti",
+      "civico": "4",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5595607,
+        "lon": 8.0673578
+      }
+    },
+    {
+      "nome": "Bambino 05",
+      "via": "Corso Lago Maggiore",
+      "civico": "31",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5647869,
+        "lon": 8.0758712
+      }
+    },
+    {
+      "nome": "Bambino 06",
+      "via": "Corso Novellino Casalvolone",
+      "civico": "40",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5506376,
+        "lon": 8.0697986
+      }
+    },
+    {
+      "nome": "Bambino 07",
+      "via": "Corso Risorgimento",
+      "civico": "29",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5562365,
+        "lon": 8.0531529
+      }
+    },
+    {
+      "nome": "Bambino 08",
+      "via": "Corso San Maurizio",
+      "civico": "118",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5481263,
+        "lon": 8.0616474
+      }
+    },
+    {
+      "nome": "Bambino 09",
+      "via": "Costa Del Piazzo",
+      "civico": "22",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5675021,
+        "lon": 8.0475524
+      }
+    },
+    {
+      "nome": "Bambino 10",
+      "via": "Costa Del Vernato",
+      "civico": "33",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5615475,
+        "lon": 8.0460986
+      }
+    },
+    {
+      "nome": "Bambino 11",
+      "via": "Costa Delle Noci",
+      "civico": "4",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5649052,
+        "lon": 8.0488828
+      }
+    },
+    {
+      "nome": "Bambino 12",
+      "via": "Costa Di Riva",
+      "civico": "3a",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5712612,
+        "lon": 8.0536813
+      }
+    },
+    {
+      "nome": "Bambino 13",
+      "via": "Costa San Sebastiano",
+      "civico": "4",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.563925,
+        "lon": 8.0488533
+      }
+    },
+    {
+      "nome": "Bambino 14",
+      "via": "Ferrovia Biella Novara",
+      "civico": "6d",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5571324,
+        "lon": 8.0671862
+      }
+    },
+    {
+      "nome": "Bambino 15",
+      "via": "Ferrovia Santhia Biella",
+      "civico": "8e",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5568676,
+        "lon": 8.067449
+      }
+    },
+    {
+      "nome": "Bambino 16",
+      "via": "Funicolare Biella Piano Biella Piazzo",
+      "civico": "7d",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5666647,
+        "lon": 8.0484402
+      }
+    },
+    {
+      "nome": "Bambino 17",
+      "via": "Largo Carabinieri D Italia",
+      "civico": "98bis",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.552298,
+        "lon": 8.0493709
+      }
+    },
+    {
+      "nome": "Bambino 18",
+      "via": "Largo Delfo Coda",
+      "civico": "4",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5562328,
+        "lon": 8.0656064
+      }
+    },
+    {
+      "nome": "Bambino 19",
+      "via": "Piazza Adua",
+      "civico": "1e",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5557895,
+        "lon": 8.0630824
+      }
+    },
+    {
+      "nome": "Bambino 20",
+      "via": "Piazza Alessandro Lamarmora",
+      "civico": "5",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.563848,
+        "lon": 8.0510071
+      }
+    },
+    {
+      "nome": "Bambino 21",
+      "via": "Piazza Annibale Battiani",
+      "civico": "7a",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5708594,
+        "lon": 8.0524689
+      }
+    },
+    {
+      "nome": "Bambino 22",
+      "via": "Piazza Eugenio Curiel",
+      "civico": "13g",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5670496,
+        "lon": 8.0489123
+      }
+    },
+    {
+      "nome": "Bambino 23",
+      "via": "Piazza Gaudenzio Sella",
+      "civico": "5a",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5609015,
+        "lon": 8.0549338
+      }
+    },
+    {
+      "nome": "Bambino 24",
+      "via": "Piazza Giovan Battista Cossato",
+      "civico": "3",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5600771,
+        "lon": 8.047252
+      }
+    },
+    {
+      "nome": "Bambino 25",
+      "via": "Piazza Guadenzio Sella",
+      "civico": "16l",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5612677,
+        "lon": 8.053987
+      }
+    },
+    {
+      "nome": "Bambino 26",
+      "via": "Piazza Martiri Della Liberta",
+      "civico": "23c",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.567658,
+        "lon": 8.0515167
+      }
+    },
+    {
+      "nome": "Bambino 27",
+      "via": "Piazza Molise",
+      "civico": "2",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5511842,
+        "lon": 8.0525011
+      }
+    },
+    {
+      "nome": "Bambino 28",
+      "via": "Piazza Paolo Borsellino",
+      "civico": "1a",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5528483,
+        "lon": 8.0570608
+      }
+    },
+    {
+      "nome": "Bambino 29",
+      "via": "Piazza Primo Maggio",
+      "civico": "13a",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5689254,
+        "lon": 8.0530509
+      }
+    },
+    {
+      "nome": "Bambino 30",
+      "via": "Piazza San Biagio",
+      "civico": "23",
+      "comune": "Biella",
+      "atteso": {
+        "lat": 45.5595475,
+        "lon": 8.048467
+      }
+    }
+  ]
+}

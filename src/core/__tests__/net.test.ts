@@ -1,0 +1,91 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildGraph, decodeRoadsTile, matrix, snap, onewayDir, loadGraphFromFile, type RoadSeg } from '../net';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+
+describe('buildGraph / snap / matrix (grafo sintetico)', () => {
+  // linea di 3 nodi lungo un meridiano: A(8,45.5) - B(8,45.51) - C(8,45.52), ~1.1 km per tratto
+  const segs: RoadSeg[] = [
+    { a: [8, 45.5], b: [8, 45.51], kind: 'minor_road' }, // 30 km/h
+    { a: [8, 45.51], b: [8, 45.52], kind: 'highway' }, // 85 km/h
+  ];
+  it('costruisce il CSR e rispetta i sensi unici', () => {
+    const g = buildGraph(segs, 45.51, 8);
+    expect(g.n).toBe(3);
+    expect(g.to.length).toBe(4); // due strade bidirezionali
+    const one = buildGraph([{ ...segs[0], oneway: 'yes' }], 45.5, 8);
+    expect(one.to.length).toBe(1);
+    const rev = buildGraph([{ ...segs[0], oneway: '-1' }], 45.5, 8);
+    expect(rev.to.length).toBe(1);
+    expect(onewayDir('yes')).toBe(1);
+    expect(onewayDir('-1')).toBe(-1);
+    expect(onewayDir(undefined)).toBe(0);
+  });
+
+  it('distanze e tempi sono coerenti con le velocità per kind', () => {
+    const g = buildGraph(segs, 45.51, 8);
+    // da A a C passando per B
+    const out = matrix(g, [
+      { lon: 8, lat: 45.5 },
+      { lon: 8, lat: 45.52 },
+    ], { coef: 1.2 });
+    const d = out.dist[0 * 2 + 1];
+    const t = out.time[0 * 2 + 1];
+    expect(d).toBeGreaterThan(2100);
+    expect(d).toBeLessThan(2350);
+    // tempo: 1112m a 30 km/h + 1112m a 85 km/h, × coef 1.2
+    const expected = (1112 / (30 / 3.6) + 1112 / (85 / 3.6)) * 1.2;
+    expect(t).toBeGreaterThan(expected * 0.95);
+    expect(t).toBeLessThan(expected * 1.08);
+  });
+
+  it('snap aggancia entro 350 m, altrimenti null', () => {
+    const g = buildGraph(segs, 45.51, 8);
+    const s = snap(g, 8.001, 45.5005);
+    expect(s).not.toBeNull();
+    expect(s!.dist).toBeLessThan(150);
+    expect(s!.node).toBe(0);
+    expect(snap(g, 8.1, 45.5005)).toBeNull();
+  });
+
+  it('punto non agganciato → NaN nella matrice, diagonale 0', () => {
+    const g = buildGraph(segs, 45.51, 8);
+    const out = matrix(g, [
+      { lon: 8, lat: 45.5 },
+      { lon: 8.1, lat: 45.5 },
+    ]);
+    expect(out.snaps[1]).toBeNull();
+    expect(out.dist[1 * 2 + 1]).toBeNaN();
+    expect(out.dist[0]).toBe(0);
+  });
+
+  it('decodeRoadsTile gestisce un buffer vuoto senza esplodere', () => {
+    expect(decodeRoadsTile(new Uint8Array(0), 15, 0, 0)).toEqual([]);
+  });
+});
+
+const PM = path.join(ROOT, 'public/data/map-biella.pmtiles');
+describe.skipIf(!fs.existsSync(PM))('net.ts su PMTiles reale (Biella)', () => {
+  it('carica il grafo z15 e calcola una matrice', async () => {
+    const bytes = new Uint8Array(fs.readFileSync(PM));
+    const progress: string[] = [];
+    const g = await loadGraphFromFile(bytes, [8.02, 45.53, 8.08, 45.58], {
+      onProgress: (p) => progress.push(p.phase),
+    });
+    expect(g.n).toBeGreaterThan(500);
+    expect(g.to.length).toBeGreaterThan(1000);
+    expect(progress).toContain('tiles');
+    const pts = [
+      { lon: 8.053, lat: 45.559 }, // Biella centro
+      { lon: 8.06, lat: 45.55 },
+      { lon: 8.04, lat: 45.565 },
+    ];
+    const out = matrix(g, pts, { coef: 1.15 });
+    expect(out.snaps.every((s) => s && s.dist < 350)).toBe(true);
+    expect(out.dist[0 * 3 + 1]).toBeGreaterThan(100);
+    expect(out.time[0 * 3 + 1]).toBeGreaterThan(10);
+  }, 30000);
+});

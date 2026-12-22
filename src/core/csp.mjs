@@ -3,12 +3,22 @@ export const DATASET_ORIGINS = [
   'https://github.com',
   'https://objects.githubusercontent.com',
   'https://release-assets.githubusercontent.com',
-] as const;
+];
 
-export const CSP = [
+// Direttive CSP (Astro aggiunge script-src/style-src con gli hash degli script inline).
+export const CSP_DIRECTIVES = [
   "default-src 'self'",
   "img-src 'self' data: blob:",
-  "style-src 'self' 'unsafe-inline'",
   "worker-src 'self' blob:",
   `connect-src 'self' ${DATASET_ORIGINS.join(' ')}`,
-].join('; ');
+];
+
+export const STYLE_RESOURCES = ["'self'", "'unsafe-inline'"];
+
+export function cspString() {
+  return [
+    ...CSP_DIRECTIVES,
+    "script-src 'self' 'wasm-unsafe-eval'",
+    "style-src 'self' 'unsafe-inline'",
+  ].join('; ');
+}
