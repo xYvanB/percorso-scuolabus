@@ -105,7 +105,7 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
       },
       {
         h: 'Cache e privacy',
-        p: 'Le correzioni stanno in localStorage con chiave «via normalizzata|civico|comune» e valore [lat, lon]: nessun nome. La cache si può svuotare dalla fase Indirizzi.',
+        p: 'Le correzioni stanno in localStorage con chiave «via normalizzata|civico|comune» e valore [lat, lon]: nessun nome. «Svuota cache correzioni» nella fase Indirizzi cancella la cache e ricalcola subito tutti gli indirizzi dall’indice (si torna ai match automatici, pronti da correggere di nuovo).',
       },
       {
         h: 'Civici senza via',

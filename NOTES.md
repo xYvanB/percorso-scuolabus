@@ -283,3 +283,14 @@ decisioni prese dove la specifica era ambigua.
 - Test: geocoder 12 test (suggest indirizzo/via/città/vuoto), e2e mock esteso: ricerca via → zoom >14.5 + marker,
   poi Segna sulla mappa + ricerca «Piazza Matteotti 14» → 18/18 pronti con «segnato sulla mappa».
   `npx vitest run` **52/52**, `npx playwright test` **8/8**, `tsc` pulito, build 11 pagine.
+
+## Fix: "Svuota cache correzioni" non faceva più sistemare le vie (2026-12-22)
+
+- Sintomo: dopo lo svuotamento tutti gli indirizzi restavano «in coda» e senza pulsanti (Segna sulla mappa / candidati)
+  perché l'effetto di geocodifica automatica non aveva `geoMap` tra le dipendenze e non ripartiva.
+- Fix: corpo della geocodifica estratto in `runGeocode(pending)` (`useCallback`, `geoBusyRef` per evitare doppie
+  esecuzioni); l'effetto lo chiama per gli indirizzi mancanti; il pulsante ora pulisce cache + `geoMap` + `editQueries`,
+  mostra «Cache correzioni svuotata: ricalcolo gli indirizzi…» e chiama subito `runGeocode(addresses)` (disabilitato
+  mentre `geoBusy`). Dopo lo svuotamento si torna a 16/18 sul mock (dubbio 0.84 + non trovato) con i pulsanti attivi.
+- Test e2e nel caso mock: 18/18 → Svuota cache → 16/18, badge dubbio 0.84, 2× «Segna sulla mappa» → conferma → 17/18.
+  `npx vitest run` 52/52, `npx playwright test` 8/8, `tsc` pulito, build 11 pagine.

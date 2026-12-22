@@ -185,7 +185,7 @@ export default function App() {
   const pathCacheRef = useRef<Map<string, [number, number][]>>(new Map());
   const mapRef = useRef<import('maplibre-gl').MapLibreMap | null>(null);
   const resultsRef = useRef<HTMLDivElement | null>(null);
-  const geoEffectRunning = useRef(false);
+  const geoBusyRef = useRef(false);
   const restoredRef = useRef(false);
 
   useEffect(() => {
@@ -310,25 +310,22 @@ export default function App() {
     return p;
   }, []);
 
-  // geocodifica automatica entrando nello step indirizzi
-  useEffect(() => {
-    if (step !== 'geocode' || !region || !addresses.length) return;
-    if (geoEffectRunning.current) return;
-    const cache = loadGeocache();
-    const pending = addresses.filter((a) => !geoMap[a.key]);
-    if (!pending.length) return;
-    geoEffectRunning.current = true;
-    setGeoBusy(true);
-    setGeoError('');
-    (async () => {
+  // ricalcola gli indirizzi mancanti/dati (usata all'ingresso nello step e dopo "Svuota cache")
+  const runGeocode = useCallback(
+    async (pending: AddrEntry[]) => {
+      if (!region || !pending.length || geoBusyRef.current) return;
+      geoBusyRef.current = true;
+      setGeoBusy(true);
+      setGeoError('');
       try {
         const geo = await ensureGeocoder(region);
-        const next: Record<string, GeoState> = { ...geoMap };
+        const cache = loadGeocache();
+        const computed: Record<string, GeoState> = {};
         let processed = 0;
         for (const a of pending) {
           const cached = cache[a.key];
           if (cached) {
-            next[a.key] = {
+            computed[a.key] = {
               status: 'confermato',
               conf: 1,
               best: { id: -1, street: a.via, num: a.civico, cap: a.cap, city: a.comune, lat: cached[0], lon: cached[1], conf: 1 },
@@ -338,21 +335,22 @@ export default function App() {
             };
           } else {
             const res = geo.find({ street: a.via, num: a.civico, city: a.comune });
-            if (res.status === 'found' && res.best) {
-              saveGeocacheEntry(a.key, res.best.lat, res.best.lon);
-              next[a.key] = {
+            const best = res.best;
+            if (res.status === 'found' && best) {
+              saveGeocacheEntry(a.key, best.lat, best.lon);
+              computed[a.key] = {
                 status: 'found',
                 conf: res.conf,
-                best: res.best,
+                best,
                 candidates: res.candidates,
-                lat: res.best.lat,
-                lon: res.best.lon,
+                lat: best.lat,
+                lon: best.lon,
               };
             } else {
-              next[a.key] = {
+              computed[a.key] = {
                 status: res.status === 'dubbio' ? 'dubbio' : 'non_trovato',
                 conf: res.conf,
-                best: res.best,
+                best,
                 candidates: res.candidates,
               };
             }
@@ -360,17 +358,26 @@ export default function App() {
           processed++;
           if (processed % 25 === 0) setProgress({ label: 'Geocodifica indirizzi…', done: processed, total: pending.length });
         }
-        setGeoMap(next);
+        setGeoMap((prev) => ({ ...prev, ...computed }));
         setProgress(null);
       } catch (e) {
         setGeoError(String((e as Error).message || e));
       } finally {
         setGeoBusy(false);
-        geoEffectRunning.current = false;
+        geoBusyRef.current = false;
       }
-    })();
+    },
+    [region, ensureGeocoder],
+  );
+
+  // geocodifica automatica entrando nello step indirizzi (o dopo cambio area/file)
+  useEffect(() => {
+    if (step !== 'geocode' || !region || !addresses.length) return;
+    const pending = addresses.filter((a) => !geoMap[a.key]);
+    if (!pending.length) return;
+    void runGeocode(pending);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, region, addresses, ensureGeocoder]);
+  }, [step, region, addresses, runGeocode]);
 
   // ---- import file ----
   async function onFile(file: File | null | undefined) {
@@ -1560,10 +1567,16 @@ export default function App() {
                 <button
                   type="button"
                   className="btn secondary small"
+                  disabled={geoBusy}
                   onClick={() => {
+                    if (geoBusy || !addresses.length) return;
                     clearGeocache();
                     setGeoMap({});
-                    setNotice('Cache geocoding svuotata.');
+                    setEditQueries({});
+                    setGeoError('');
+                    setMapSuggestions([]);
+                    setNotice('Cache correzioni svuotata: ricalcolo gli indirizzi…');
+                    void runGeocode(addresses);
                   }}
                 >
                   Svuota cache correzioni

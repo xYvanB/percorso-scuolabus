@@ -208,4 +208,12 @@ test('file mock Excel: mappatura automatica, righe da sistemare, dubbio e non tr
   await page.locator('.map-suggestion').first().click();
   await expect(page.getByText('18/18 indirizzi pronti')).toBeVisible();
   await expect(page.locator('.addr-item .badge').filter({ hasText: 'segnato sulla mappa' })).toHaveCount(1);
+
+  // svuota cache: ricalcola gli indirizzi e torna possibile correggerli di nuovo
+  await page.getByRole('button', { name: 'Svuota cache correzioni' }).click();
+  await expect(page.getByText('16/18 indirizzi pronti')).toBeVisible();
+  await expect(page.locator('.addr-item .badge').filter({ hasText: 'da confermare 0.84' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Segna sulla mappa' })).toHaveCount(2);
+  await page.getByRole('button', { name: /Usa piazza matteotti 14, Bazzano/ }).click();
+  await expect(page.getByText('17/18 indirizzi pronti')).toBeVisible();
 });
