@@ -72,3 +72,29 @@ decisioni prese dove la specifica era ambigua.
 - `pbf` 5.2.1 esporta `PbfReader` (non `Pbf` di default): verificato in `node_modules/pbf`.
 - Il fixture dei test geocoder (`src/core/__tests__/fixtures/addr-test.sqlite`, 32 KB) è finto e committato
   così `npm test` passa anche senza dataset.
+
+## Fase 3 · Solver
+
+**Cosa funziona**
+- `src/core/solver.ts`: `evalRoute`/`simulateRoute`, `bestInsert`, `solve`, `ctxFromInput`; partenza tutta in ritardo
+  `s = min(sHi, arriveBy − D)`, vincolo `firstPickupMin`, `maxRide` come scalare per giro, capacità 2D, ritorno con
+  partenza fissa a `leaveAtMin` e `onboard = D − ultimo tratto`; inserimento regret-2, fase 1 "svuota il giro più
+  corto", fase 2 relocate + swap con budget ms; blocchi manuali; non serviti con motivo (`capacita` / `orario` /
+  `tempo_a_bordo` / `nessun_veicolo` / `da_correggere`).
+- `src/core/schedule.ts`: orari per tappa, tratti, tempo a bordo, GeoJSON (linee + punti), non serviti.
+- Nessun `Math.random`: due `solve()` consecutivi danno lo stesso JSON (a meno di `ms`).
+
+**Verificato davvero**
+- `npx vitest run src/core/__tests__/solver.test.ts` → 12 test verdi:
+  - piccola 6 tappe: **veicoli e costo identici alla forza bruta** (permutazioni × tagli);
+  - media 16 tappe con maxRide 35': vincoli rispettati, 0 tappe perse, determinismo;
+  - confronto forza bruta 7 tappe (maxRide 40') e **8 tappe** (8! × tagli, tolleranza 2%): stesso k e costo;
+  - infattibile: motivi `capacita`, `orario`, `tempo_a_bordo` verificati;
+  - blocchi manuali rispettati; 200 tappe + 6 veicoli: solve in ~2 s con budget 2000 ms.
+
+**Decisioni**
+- Andata e ritorno si risolvono in due chiamate separate (stessa scuola/orario): il numero di veicoli è minimizzato
+  per direzione; un bus può essere usato in andata e non in ritorno in base ai flag `forward`/`return`.
+- Il costo del giro include il tratto di rientro in rimessa solo al ritorno se `returnDepot`; in andata sempre
+  rimessa → … → scuola.
+- `Ctx` del solver usa `params` e matrice con tempi già × coef; cambiare `coef` richiede nuove matrici.
