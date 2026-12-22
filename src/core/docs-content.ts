@@ -31,7 +31,7 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
           '/app/ — l’applicazione',
           '/playground/ — prova del geocoder con 30 indirizzi campione',
           '/privacy/ — cosa succede ai dati, in 10 righe',
-          '/dati/biella/ — il dataset dell’area pubblicata',
+          '/dati/neviano/ — il dataset dell’area pubblicata',
         ],
       },
     ],
@@ -101,7 +101,7 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
       },
       {
         h: 'Civici senza via',
-        p: 'Circa il 22% dei civici OSM dell’area di esempio non ha una strada con nome entro 40 m: restano con via vuota e non vengono proposti. Il placeholder viene considerato da correggere a mano.',
+        p: 'Circa il 19% dei civici OSM dell’area di esempio non ha una strada con nome entro 40 m: restano con via vuota e non vengono proposti. Il placeholder viene considerato da correggere a mano.',
       },
     ],
   },
@@ -161,14 +161,14 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
   },
   dati: {
     title: 'Dati geografici',
-    intro: 'Il dataset dell’area di esempio è la Provincia di Biella: indice civici SQLite (8,1 MB) + mappa PMTiles z0–15 (23,7 MB).',
+    intro: 'Il dataset dell’area di esempio è il Comune di Neviano degli Arduini (Parma): indice civici SQLite (0,5 MB, gz 0,16 MB) + mappa PMTiles z0–15 (4,9 MB).',
     sections: [
       {
         h: 'Da dove arrivano',
         ul: [
-          'mappa: build Protomaps 2026-12-22, estratta con pmtiles extract --bbox=7.82,45.45,8.32,45.82 --minzoom=10 --maxzoom=15 (poi rigenerata z0–15 per la vista d’insieme)',
+          'mappa: build Protomaps 2026-12-22, estratta con pmtiles extract --bbox=10.225,44.464,10.408,44.610 --maxzoom=15 (z0–15)',
           'civici: layer buildings kind=address a z15; via = strada più vicina entro 40 m; comune = places city/town/village; CAP assente nelle tile',
-          '73.846 civici, 77,9% con via nota, 145 comuni',
+          '4.185 civici, 80,8% con via nota, 17 località/comuni nell’intorno',
         ],
       },
       {
@@ -177,7 +177,7 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
       },
       {
         h: 'Vedi anche',
-        ul: ['/dati/biella/', '/playground/', 'data-build/README.md nel repository'],
+        ul: ['/dati/neviano/', '/playground/', 'data-build/README.md nel repository'],
       },
     ],
   },

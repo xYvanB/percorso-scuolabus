@@ -1,21 +1,21 @@
 {
   "regioni": [
     {
-      "id": "biella",
-      "nome": "Provincia di Biella",
+      "id": "neviano",
+      "nome": "Neviano degli Arduini",
       "bbox": [
-        7.82,
-        45.45,
-        8.32,
-        45.82
+        10.225,
+        44.464,
+        10.408,
+        44.61
       ],
-      "addr": "data/addr-biella.sqlite.gz",
-      "map": "data/map-biella.pmtiles",
+      "addr": "data/addr-neviano.sqlite.gz",
+      "map": "data/map-neviano.pmtiles",
       "minzoom": 0,
       "maxzoom": 15,
       "build": "2026-12-22",
-      "civici": 73846,
-      "quotaVia": 0.7793
+      "civici": 4185,
+      "quotaVia": 0.8079
     }
   ]
 }

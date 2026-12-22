@@ -20,7 +20,7 @@ npm run test:e2e     # Playwright (avvia build+preview da solo)
 npm run data:build   # rigenera i dataset (vedi data-build/README.md)
 ```
 
-I dataset pesanti (`public/data/*.sqlite`, `*.pmtiles`) non sono committati: in locale servono per mappa e
+I dataset pesanti (`public/data/*.sqlite*`, `*.pmtiles`) non sono committati: in locale servono per mappa e
 geocoder. Si scaricano dalla release `data`:
 
 ```bash
@@ -46,8 +46,8 @@ Senza dataset l'app parte e segnala l'errore; i test unitari usano fixture commi
 5. **Export**: foglio di marcia A4 per autista (una pagina per mezzo/direzione, mappa statica, attribuzione OSM),
    Excel (un foglio per veicolo/direzione + riepilogo + non serviti), scenario JSON riapribile.
 
-Demo: `public/data/bambini-40.csv` (40 nomi finti, indirizzi reali di Biella) e `/playground/` (30 indirizzi
-campione).
+Demo: `public/data/bambini-40.csv` (40 nomi finti, indirizzi reali di Neviano degli Arduini e dintorni) e
+`/playground/` (30 indirizzi campione).
 
 ## Struttura
 
@@ -59,7 +59,8 @@ src/core/__tests__/*.test.ts                (vitest)
 public/{sw.js,manifest.webmanifest,favicon.svg,icon-192.png,icon-512.png,maplibre-gl-worker.mjs}
 public/data/{regions.json,prova-30.json,bambini-40.csv}   (dataset grandi: release, gitignored)
 data-build/{build.mjs,make-fixture.mjs,README.md}
-.github/workflows/pages.yml · LICENSE · NOTICE · NOTES.md · tests/e2e/*.spec.ts
+tests/e2e/*.spec.ts · playwright.config.ts · vitest.config.ts
+LICENSE · NOTICE · NOTES.md
 ```
 
 ## Come funziona (in breve)
@@ -74,7 +75,7 @@ data-build/{build.mjs,make-fixture.mjs,README.md}
   Non serviti sempre motivati: capacità / orario / tempo a bordo / da correggere.
 - **Geocoder** (`geocoder.ts`): match esatto via+civico → FTS5 bm25 → rerank Dice sui bigrammi → fallback fuzzy;
   `norm()` condivisa con `data-build/build.mjs` (`src/core/norm.mjs`).
-- **PWA**: `sw.js` precache shell + `/ _astro/*` cache-first + `data/*` SWR; il `.pmtiles` viene scaricato intero
+- **PWA**: `sw.js` precache shell + `/_astro/*` cache-first + `data/*` SWR; il `.pmtiles` viene scaricato intero
   in background e le richieste `Range` vengono servite dal buffer → mappa e geocoder funzionano offline dopo la
   prima visita dell'area.
 
@@ -83,8 +84,8 @@ data-build/{build.mjs,make-fixture.mjs,README.md}
 - Percorsi: **euristica deterministica** (non "ottimale"). Confronto con forza bruta su **6, 7 e 8 tappe**:
   stesso numero di veicoli e costo entro il 2%; determinismo verificato su 16 tappe con `maxRide`; 200 tappe con
   6 veicoli risolte in ~2 s.
-- Geocoding: **30/30** indirizzi campione trovati entro 80 m dalla posizione OSM; fixture finto con casi limite
-  (abbreviazioni, refusi, civico sbagliato, omonimi tra comuni, via senza civico).
+- Geocoding: **30/30** indirizzi campione di Neviano trovati entro 80 m dalla posizione OSM; fixture finto con casi
+  limite (abbreviazioni, refusi, civico sbagliato, omonimi tra comuni, via senza civico).
 - E2E: CSV di 40 bambini → 40/40 geocodificati → 2 bus, 0 non serviti, 4 fogli di marcia in PDF A4.
 
 ## Privacy e CSP
@@ -100,23 +101,24 @@ data-build/{build.mjs,make-fixture.mjs,README.md}
 
 ## Dati e licenze
 
-- Build Protomaps (`2026-12-22`), `pmtiles extract` z0–15 su bbox Biella: comando esatto e pipeline in
-  `data-build/README.md`. Esito: 73 846 civici, 77,9% con via nota, 145 comuni, SQLite 8,1 MB (gz 2,6 MB), PMTiles 23,7 MB.
-- Il CAP non è nelle tile Protomaps → campo vuoto; ~22% dei civici non ha strada con nome entro 40 m → via vuota
+- Build Protomaps (`2026-12-22`), `pmtiles extract` z0–15 sul bbox di Neviano degli Arduini
+  (`10.225,44.464,10.408,44.610`): comando e pipeline in `data-build/README.md`. Esito: **4 185 civici**,
+  80,8% con via nota, 17 località dell'intorno, SQLite 0,51 MB (gz 0,16 MB), PMTiles 4,85 MB.
+- Il CAP non è nelle tile Protomaps → campo vuoto; ~19% dei civici non ha strada con nome entro 40 m → via vuota
   (da correggere a mano).
 - Dati © OpenStreetMap contributors (ODbL 1.0) · schema/tile © Protomaps — vedi `NOTICE`.
 
-## Deploy su GitHub Pages
+## Pubblicazione
 
-`.github/workflows/pages.yml`: `npm ci`, `npm test`, scarica gli asset della release `data` in `public/data`,
-`npm run build` con `BASE_PATH=/percorso-scuolabus`, pubblica `dist/` su Pages.
-In locale `BASE_PATH` è `/`. Il `.pmtiles` giocattolo per i test sta in `public/data/` (gitignored).
+Niente GitHub Pages: il workflow Pages è stato rimosso (repo privato, release `data` con i dataset).
+`npm run build` produce `dist/` statico, servibile da qualunque hosting (anche con `BASE_PATH=/sottocartello`
+e `SITE_URL=…`); i dataset vanno in `public/data/` prima della build (stessa origine → SW/offline ok).
 
 ## Limiti noti
 
-- Il CAP dei civici è vuoto (non presente nelle tile); il comune è il centro abitato più vicino, non sempre il
-  comune amministrativo esatto (frazioni comprese).
-- ~22% dei civici OSM dell'area non ha una via con nome entro 40 m: va corretto a mano.
+- Il CAP dei civici è vuoto (non presente nelle tile); il comune è il centro abitato più vicino: nell'area di
+  Neviano compaiono le frazioni (Bazzano, Urzano, …) e qualche comune confinante.
+- ~19% dei civici OSM dell'area non ha una via con nome entro 40 m: va corretto a mano.
 - La mappa disegna i percorsi come linee rette tra le tappe agganciate (non segue la geometria delle strade);
   lo snap è al **nodo** stradale più vicino entro 350 m, non al punto sulla carreggiata.
 - Modello a una scuola/un orario per direzione, senza finestre orarie per tappa né attesa in rimessa; andata e
@@ -130,8 +132,8 @@ In locale `BASE_PATH` è `/`. Il `.pmtiles` giocattolo per i test sta in `public
 - Il foglio di marcia in PDF usa la stampa del browser (`window.print()`), non una libreria PDF.
 - Il worker MapLibre va copiato in `public/` da `scripts/copy-vendor.mjs` (`npm run build`/`dev` lo fanno);
   aggiornando `maplibre-gl` va rieseguito.
-- L'area pubblicata è solo Biella; per altre aree serve rigenerare i dataset con `data-build/build.mjs` e
-  pubblicarli come asset di release.
+- L'area inclusa è Neviano degli Arduini (bbox comunale); per altre aree serve rigenerare i dataset con
+  `data-build/build.mjs` e pubblicarli come asset di release.
 - Niente test di accessibilità automatici con axe: verifica Lighthouse + controlli manuali (label, focus, contrasto).
 
 ## Licenza

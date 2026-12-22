@@ -142,7 +142,7 @@ test('indirizzo non trovato: niente match silenzioso, si posiziona sulla mappa',
   await page.goto('/app/', { waitUntil: 'networkidle' });
   await page.setInputFiles('#file-input', path);
   await page.getByRole('button', { name: /Avanti: indirizzi/ }).click();
-  // località inesistenti nel dataset Biella → non trovato, nessuna coordinata accettata
+  // località inesistenti nel dataset → non trovato, nessuna coordinata accettata
   await expect(page.getByText('0/2 indirizzi pronti')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('.addr-item .badge').filter({ hasText: 'non trovato' })).toHaveCount(2);
   // avanti disabilitato finché non ci sono coordinate

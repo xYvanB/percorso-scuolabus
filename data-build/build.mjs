@@ -41,11 +41,11 @@ function parseArgs(argv) {
 }
 
 const args = parseArgs(process.argv);
-const id = args.id || 'biella';
-const nome = args.nome || 'Provincia di Biella';
-const bbox = String(args.bbox || '7.82,45.45,8.32,45.82').split(',').map(Number);
+const id = args.id || 'neviano';
+const nome = args.nome || 'Neviano degli Arduini';
+const bbox = String(args.bbox || '10.225,44.464,10.408,44.610').split(',').map(Number);
 if (bbox.length !== 4 || bbox.some((n) => !Number.isFinite(n))) throw new Error('bbox non valida');
-const pmtilesPath = path.resolve(ROOT, args.pmtiles || '.tools/biella-z10.pmtiles');
+const pmtilesPath = path.resolve(ROOT, args.pmtiles || '.tools/neviano.pmtiles');
 const outDir = path.resolve(ROOT, args.out || 'public/data');
 const buildDate = args.date || new Date().toISOString().slice(0, 10);
 fs.mkdirSync(outDir, { recursive: true });
@@ -375,10 +375,13 @@ fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 // ---- tabella di prova: 30 indirizzi del comune campione (nomi bambini finti) ----
 const cityCounts = new Map();
 for (const r of rows) if (r.city) cityCounts.set(r.city, (cityCounts.get(r.city) || 0) + 1);
-const sampleCity = args.sampleCity || [...cityCounts].sort((a, b) => b[1] - a[1])[0]?.[0] || 'Biella';
-const sampleRows = rows.filter((r) => r.city === sampleCity && r.street && r.num);
+const sampleCity = args.sampleCity || [...cityCounts].sort((a, b) => b[1] - a[1])[0]?.[0] || 'Neviano degli Arduini';
+const PREFIX = /^(via|piazza|corso|viale|strada|largo)\s/;
+const sampleRowsAll = rows.filter((r) => r.city === sampleCity && r.street && r.num);
+const sampleRows = sampleRowsAll.filter((r) => PREFIX.test(r.street));
+const samplePool = sampleRows.length >= 15 ? sampleRows : sampleRowsAll;
 const byStreet = new Map();
-for (const r of sampleRows) {
+for (const r of samplePool) {
   if (!byStreet.has(r.street)) byStreet.set(r.street, []);
   byStreet.get(r.street).push(r);
 }

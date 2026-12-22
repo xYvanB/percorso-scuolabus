@@ -5,10 +5,10 @@ import {
   childrenErrors,
   parseBool,
   previewRows,
-  readWorkbook,
   validChildren,
   type SheetData,
 } from '../importer';
+import { readWorkbook } from '../workbook';
 
 function csvBuf(text: string): ArrayBuffer {
   const bytes = new TextEncoder().encode(text);

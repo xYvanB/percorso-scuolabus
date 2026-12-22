@@ -4,9 +4,7 @@ import {
   autoDetectMapping,
   buildChildren,
   childrenErrors,
-  previewRows,
-  readWorkbook,
-  validChildren,
+  previewRows,  validChildren,
   type ChildRecord,
   type FieldKey,
   type Mapping,
@@ -60,7 +58,7 @@ import type { MapMarker } from './MapView';
 // MapLibre pesa: si carica solo quando serve davvero la mappa
 const MapView = lazy(() => import('./MapView'));
 import PrintSheet from './PrintSheet.tsx';
-import { exportExcel, downloadText, scenarioJson, parseScenario, type Scenario } from '../core/export';
+import type { Scenario } from '../core/export';
 
 type Step = 'import' | 'geocode' | 'config' | 'results';
 type PickTarget = { kind: 'address'; key: string } | { kind: 'school' } | { kind: 'depot'; vehicleId: string } | null;
@@ -111,7 +109,7 @@ function titleCase(s: string): string {
   return s.replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-const defaultSchool: School = { name: 'Scuola primaria', lat: 45.559, lon: 8.053 };
+const defaultSchool: School = { name: 'Scuola primaria', lat: 44.5824, lon: 10.3157 };
 const defaultVehicles: Vehicle[] = [
   {
     id: 'v1',
@@ -119,7 +117,7 @@ const defaultVehicles: Vehicle[] = [
     seats: 30,
     wc: 1,
     acc: true,
-    depot: { lat: 45.552, lon: 8.058, label: 'Rimessa comunale' },
+    depot: { lat: 44.578, lon: 10.311, label: 'Rimessa comunale' },
     color: VEHICLE_COLORS[0],
     forward: true,
     return: true,
@@ -131,7 +129,7 @@ const defaultVehicles: Vehicle[] = [
     seats: 16,
     wc: 0,
     acc: false,
-    depot: { lat: 45.566, lon: 8.045, label: 'Rimessa comunale' },
+    depot: { lat: 44.59, lon: 10.306, label: 'Rimessa comunale' },
     color: VEHICLE_COLORS[1],
     forward: true,
     return: true,
@@ -363,6 +361,7 @@ export default function App() {
     setError('');
     try {
       const buf = await file.arrayBuffer();
+      const { readWorkbook } = await import('../core/workbook');
       const wb = readWorkbook(buf, file.name);
       if (!wb.sheets.length || !wb.sheets[0].headers.length) {
         setImportError('Il file non contiene righe con intestazioni.');
@@ -827,7 +826,8 @@ export default function App() {
     };
   }
 
-  function saveScenarioFile() {
+  async function saveScenarioFile() {
+    const { downloadText, scenarioJson } = await import('../core/export');
     const sc = currentScenario();
     downloadText(`scenario-scuolabus-${new Date().toISOString().slice(0, 10)}.json`, scenarioJson(sc), 'application/json');
     setNotice('Scenario JSON scaricato.');
@@ -838,6 +838,7 @@ export default function App() {
     setError('');
     try {
       const text = await file.text();
+      const { parseScenario } = await import('../core/export');
       const sc = parseScenario(text);
       if (sc.regionId && regions.some((r) => r.id === sc.regionId)) setRegionId(sc.regionId);
       setSchool(sc.school);
@@ -932,7 +933,8 @@ export default function App() {
     setTimeout(() => window.print(), 120);
   }
 
-  function doExportExcel() {
+  async function doExportExcel() {
+    const { exportExcel } = await import('../core/export');
     exportExcel({ scenario: buildPrint(), results: dirResults, regionName: region?.nome || '' });
     setNotice('Excel scaricato.');
   }

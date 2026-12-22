@@ -90,11 +90,14 @@ describe('Geocoder.find() su fixture finto', () => {
   });
 });
 
-const REAL_DB = path.join(ROOT, 'public/data/addr-biella.sqlite');
+const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/regions.json'), 'utf8')) as {
+  regioni: { addr: string }[];
+};
+const REAL_DB = path.join(ROOT, 'public/data', manifest.regioni[0].addr.replace(/^data\//, '').replace(/\.gz$/, ''));
 const SAMPLE = path.join(ROOT, 'public/data/prova-30.json');
 const hasReal = fs.existsSync(REAL_DB) && fs.existsSync(SAMPLE);
 
-describe.skipIf(!hasReal)('Geocoder.find() su dataset reale (30 indirizzi campione)', () => {
+describe.skipIf(!hasReal)('Geocoder.find() su dataset reale (30 indirizzi campione dell area)', () => {
   it('ne trova almeno 28 su 30 entro 60 m dalle coordinate attese', () => {
     const sample = JSON.parse(fs.readFileSync(SAMPLE, 'utf8')) as {
       righe: { via: string; civico: string; comune: string; atteso: { lat: number; lon: number } }[];

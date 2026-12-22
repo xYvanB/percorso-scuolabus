@@ -190,7 +190,7 @@ export default function MapView({
     const map = new MlMap({
       container: container.current,
       style: basemapStyle(abs, bbox, minzoom, maxzoom),
-      center: bbox ? [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2] : [8.05, 45.56],
+      center: bbox ? [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2] : [10.3157, 44.5824],
       zoom: bbox ? 10 : 12,
       // v6: le opzioni WebGL stanno in canvasContextAttributes; preserveDrawingBuffer serve a toDataURL()
       canvasContextAttributes: { preserveDrawingBuffer: true },

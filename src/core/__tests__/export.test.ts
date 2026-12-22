@@ -8,7 +8,7 @@ function makeScenario(): Scenario {
   return {
     versione: 1,
     creato: '2026-12-22T10:00:00.000Z',
-    regionId: 'biella',
+    regionId: 'neviano',
     school: { name: 'Scuola Prova', lat: 45.5, lon: 8 },
     vehicles: [
       {
@@ -115,7 +115,7 @@ describe('buildWorkbook (Excel)', () => {
     const wb = buildWorkbook({
       scenario: sc,
       results: { andata: { result: { direction: 'andata', routes: [], unserved: [], vehiclesUsed: 1, dist: 0, durationSec: 0, cost: 0, ms: 1 }, sched } },
-      regionName: 'Provincia di Prova',
+      regionName: 'Neviano degli Arduini',
     });
     expect(wb.SheetNames).toContain('Riepilogo');
     expect(wb.SheetNames).toContain('Andata Bus 1');

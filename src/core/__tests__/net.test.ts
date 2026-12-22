@@ -67,21 +67,24 @@ describe('buildGraph / snap / matrix (grafo sintetico)', () => {
   });
 });
 
-const PM = path.join(ROOT, 'public/data/map-biella.pmtiles');
-describe.skipIf(!fs.existsSync(PM))('net.ts su PMTiles reale (Biella)', () => {
+const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/regions.json'), 'utf8')) as {
+  regioni: { map: string }[];
+};
+const PM = path.join(ROOT, 'public/data', manifest.regioni[0].map.replace(/^data\//, ''));
+describe.skipIf(!fs.existsSync(PM))('net.ts su PMTiles reale (area pubblicata)', () => {
   it('carica il grafo z15 e calcola una matrice', async () => {
     const bytes = new Uint8Array(fs.readFileSync(PM));
     const progress: string[] = [];
-    const g = await loadGraphFromFile(bytes, [8.02, 45.53, 8.08, 45.58], {
+    const g = await loadGraphFromFile(bytes, [10.28, 44.55, 10.36, 44.61], {
       onProgress: (p) => progress.push(p.phase),
     });
-    expect(g.n).toBeGreaterThan(500);
-    expect(g.to.length).toBeGreaterThan(1000);
+    expect(g.n).toBeGreaterThan(200);
+    expect(g.to.length).toBeGreaterThan(300);
     expect(progress).toContain('tiles');
     const pts = [
-      { lon: 8.053, lat: 45.559 }, // Biella centro
-      { lon: 8.06, lat: 45.55 },
-      { lon: 8.04, lat: 45.565 },
+      { lon: 10.3157, lat: 44.5824 }, // Neviano capoluogo
+      { lon: 10.33, lat: 44.57 },
+      { lon: 10.29, lat: 44.59 },
     ];
     const out = matrix(g, pts, { coef: 1.15 });
     expect(out.snaps.every((s) => s && s.dist < 350)).toBe(true);

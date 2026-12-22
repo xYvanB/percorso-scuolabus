@@ -203,3 +203,25 @@ decisioni prese dove la specifica era ambigua.
 - Lighthouse misurato in locale (porta 4321, dataset locale); su Pages con dataset da release le metriche possono
   variare di qualche punto.
 - `npm run test:e2e` richiede i dataset in `public/data/` (presenti in locale, scaricati dalla release in CI).
+
+## Cambio area: Neviano degli Arduini, niente GitHub Pages (2026-12-22, dopo la fase 6)
+
+- Dataset sostituito: **Neviano degli Arduini (Parma)**, bbox `10.225,44.464,10.408,44.610`, build Protomaps
+  2026-12-22 z0–15 (`--maxzoom=15`). Esito: **4 185 civici**, 3 381 con via (80,8%), 17 località dell'intorno,
+  SQLite 0,51 MB (gz 0,16 MB), PMTiles 4,85 MB. Rimossi i file Biella da `public/data/`; `regions.json` ha solo
+  `neviano`.
+- `prova-30.json` rigenerato (30 indirizzi di Neviano capoluogo, vie con prefisso via/piazza/strada);
+  `bambini-40.csv` rigenerato con 40 indirizzi unici di Neviano capoluogo + Bazzano + Urzano (raggio ~4,3 km dalla
+  scuola), 1 carrozzina, 1 senza ritorno, 2 con via di ritorno diversa (scelta tra i 40 → 40 indirizzi unici).
+- Default app spostati su Neviano (scuola 44.5824,10.3157; rimesse 44.578,10.311 e 44.590,10.306); parametri demo
+  più larghi per il contesto montano: prima salita 06:30, partenza rimessa dalle 06:15, `maxRide` 75'.
+  Flusso 40 bambini: 2 bus, 52,8 km, 0 non serviti in andata; 63,0 km, 0 non serviti al ritorno.
+- Geocoder: l'ambiguità declassa a "dubbio" solo se i candidati sono in **comuni diversi** (prima due civici
+  duplicati dello stesso comune di OSM abbassavano a 0,84 un match esatto).
+- `readWorkbook` (SheetJS) e l'export (`xlsx`) sono import dinamici: `/app` non carica più xlsx all'avvio
+  (chunk 478 KB → App+client, `xlsx` 414 KB a parte). Lighthouse: `/app` **99/100**, `/playground` 99/100,
+  `/` e `/dati/neviano` 100/100 (performance/accessibilità).
+- **Niente GitHub Pages**: rimosso `.github/workflows/pages.yml` (repo privato + release `data`). README aggiornato
+  con sezione "Pubblicazione" generica. `/dati/neviano/` sostituisce `/dati/biella/`.
+- Test aggiornati per leggere l'area dal manifest (geocoder/net reali): `npx vitest run` 49/49, `npx playwright test`
+  7/7, `npx tsc --noEmit` pulito. Release `data` aggiornata con `addr-neviano.sqlite.gz` + `map-neviano.pmtiles`.

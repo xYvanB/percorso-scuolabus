@@ -1,41 +1,41 @@
 nome;via;civico;cap;comune;usa_andata;usa_ritorno;via_ritorno;civico_ritorno;wc
-Alessandro Rossi;Corso 53 Fanteria;10;00000;Biella;sì;sì;;;no
-Beatrice Bianchi;Corso Alcide De Gasperi;42;00000;Biella;sì;sì;;;no
-Carlo Verdi;Corso Europa;1;00000;Biella;sì;sì;;;no
-Dalia Neri;Corso Guido Alberto Rivetti;13a;00000;Biella;sì;sì;;;no
-Elena Gialli;Corso Lago Maggiore;10a;00000;Biella;sì;sì;;;sì
-Fabio Blu;Corso Novellino Casalvolone;11;00000;Biella;sì;sì;;;no
-Giulia Viola;Corso Risorgimento;10;00000;Biella;sì;sì;;;no
-Henry Marroni;Corso San Maurizio;116;00000;Biella;sì;sì;;;no
-Ilaria Rosa;Costa Del Piazzo;1;00000;Biella;sì;sì;;;no
-Jacopo Grigi;Costa Del Vernato;1;00000;Biella;sì;no;;;no
-Karim Azzurri;Costa Delle Noci;1;00000;Biella;sì;sì;;;no
-Lucia Arancio;Costa Di Riva;1;00000;Biella;sì;sì;;;no
-Marco Viola;Costa San Sebastiano;1;00000;Biella;sì;sì;Corso Novellino Casalvolone;11;no
-Nadia Celeste;Ferrovia Biella Novara;10;00000;Biella;sì;sì;;;no
-Omar Beige;Ferrovia Santhia Biella;8d;00000;Biella;sì;sì;;;no
-Paola Corallo;Funicolare Biella Piano Biella Piazzo;7d;00000;Biella;sì;sì;;;no
-Quirino Indaco;Largo Carabinieri D Italia;98bis;00000;Biella;sì;sì;;;no
-Rita Argento;Largo Delfo Coda;4;00000;Biella;sì;sì;;;no
-Sami Ottone;Piazza Adua;1;00000;Biella;sì;sì;;;no
-Teresa Lilla;Piazza Alessandro Lamarmora;4;00000;Biella;sì;sì;;;no
-Umberto Ciano;Piazza Annibale Battiani;3;00000;Biella;sì;sì;;;no
-Vera Magenta;Piazza Eugenio Curiel;10;00000;Biella;sì;sì;;;no
-Walter Bronzo;Piazza Gaudenzio Sella;1a;00000;Biella;sì;sì;;;no
-Xenia Perla;Piazza Giovan Battista Cossato;11;00000;Biella;sì;sì;;;no
-Yuri Avorio;Piazza Guadenzio Sella;1;00000;Biella;sì;sì;;;no
-Zoe Ambra;Piazza Martiri Della Liberta;1;00000;Biella;sì;sì;Corso Novellino Casalvolone;11;no
-Alice Ferro;Piazza Molise;1;00000;Biella;sì;sì;;;no
-Bruno Rame;Piazza Paolo Borsellino;1a;00000;Biella;sì;sì;;;no
-Chiara Zinco;Piazza Primo Maggio;1;00000;Biella;sì;sì;;;no
-Dario Piombo;Piazza San Biagio;23;00000;Biella;sì;sì;;;no
-Emma Stagno;Piazza San Giovanni Bosco;1;00000;Biella;sì;sì;;;no
-Franco Oro;Piazza San Paolo;10;00000;Biella;sì;sì;;;no
-Gaia Nichel;Piazza Santa Marta;1;00000;Biella;sì;sì;;;no
-Hugo Cromo;Piazza Vittorio Veneto;10;00000;Biella;sì;sì;;;no
-Iris Cobalto;Piazzale Amedeo Di Savoia;6a;00000;Biella;sì;sì;;;no
-Lino Rame;Regione San Gerolamo;1;00000;Biella;sì;sì;;;no
-Marta Ottone;Salita Dei Cappuccini;1;00000;Biella;sì;sì;;;no
-Nino Zolfo;Salita Di Riva;1;00000;Biella;sì;sì;;;no
-Olga Sodio;Strada Ai Prati;1;00000;Biella;sì;sì;;;no
-Pietro Potassio;Strada Al Lanificio;1;00000;Biella;sì;sì;;;no
+Alessandro Rossi;Strada Caduti Di Nassirya;22;;Bazzano;sì;sì;;;no
+Beatrice Bianchi;Strada Case Delle Salde;2;;Neviano Degli Arduini;sì;sì;;;no
+Carlo Verdi;Strada Della Villa;161;;Urzano;sì;sì;;;no
+Dalia Neri;Strada Dei Baratti;1;;Bazzano;sì;sì;;;no
+Elena Gialli;Strada Case Delle Salde;4;;Neviano Degli Arduini;sì;sì;;;sì
+Fabio Blu;Strada La Maesta;1;;Urzano;sì;sì;;;no
+Giulia Viola;Strada Dei Baratti;101a;;Bazzano;sì;sì;;;no
+Henry Marroni;Strada Case Delle Salde;6;;Neviano Degli Arduini;sì;sì;;;no
+Ilaria Rosa;Strada La Maesta;2a;;Urzano;sì;sì;;;no
+Jacopo Grigi;Strada Dei Baratti;101b;;Bazzano;sì;no;;;no
+Karim Azzurri;Strada Case Delle Salde;8;;Neviano Degli Arduini;sì;sì;;;no
+Lucia Arancio;Strada La Maesta;2c;;Urzano;sì;sì;;;no
+Marco Viola;Strada Dei Baratti;11;;Bazzano;sì;sì;Strada Caduti Di Nassirya;22;no
+Nadia Celeste;Strada Case Paini;10;;Neviano Degli Arduini;sì;sì;;;no
+Omar Beige;Strada La Maesta;5;;Urzano;sì;sì;;;no
+Paola Corallo;Strada Dei Baratti;13;;Bazzano;sì;sì;;;no
+Quirino Indaco;Strada Case Paini;8f;;Neviano Degli Arduini;sì;sì;;;no
+Rita Argento;Strada Le Coste;48;;Urzano;sì;sì;;;no
+Sami Ottone;Strada Dei Baratti;15;;Bazzano;sì;sì;;;no
+Teresa Lilla;Strada Case Volpi;1;;Neviano Degli Arduini;sì;sì;;;no
+Umberto Ciano;Strada S Michele Cavana;1;;Urzano;sì;sì;;;no
+Vera Magenta;Strada Dei Baratti;15a;;Bazzano;sì;sì;;;no
+Walter Bronzo;Strada Case Volpi;2;;Neviano Degli Arduini;sì;sì;;;no
+Xenia Perla;Strada S Michele Cavana;12;;Urzano;sì;sì;;;no
+Yuri Avorio;Strada Dei Baratti;17;;Bazzano;sì;sì;;;no
+Zoe Ambra;Strada Case Volpi;3;;Neviano Degli Arduini;sì;sì;Strada Case Delle Salde;2;no
+Alice Ferro;Strada S Michele Cavana;3;;Urzano;sì;sì;;;no
+Bruno Rame;Strada Dei Baratti;2;;Bazzano;sì;sì;;;no
+Chiara Zinco;Strada Della Costa;10;;Neviano Degli Arduini;sì;sì;;;no
+Dario Piombo;Strada S Michele Cavana;7;;Urzano;sì;sì;;;no
+Emma Stagno;Strada Dei Baratti;20a;;Bazzano;sì;sì;;;no
+Franco Oro;Strada Della Costa;10a;;Neviano Degli Arduini;sì;sì;;;no
+Gaia Nichel;Strada S Michele Cavana;9;;Urzano;sì;sì;;;no
+Hugo Cromo;Strada Dei Baratti;21;;Bazzano;sì;sì;;;no
+Iris Cobalto;Strada Della Costa;11;;Neviano Degli Arduini;sì;sì;;;no
+Lino Rame;Strada Urzano;22;;Urzano;sì;sì;;;no
+Marta Ottone;Strada Dei Baratti;26;;Bazzano;sì;sì;;;no
+Nino Zolfo;Strada Della Costa;15;;Neviano Degli Arduini;sì;sì;;;no
+Olga Sodio;Via Bassa San Michele;1;;Urzano;sì;sì;;;no
+Pietro Potassio;Strada Dei Baratti;27;;Bazzano;sì;sì;;;no

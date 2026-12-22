@@ -56,12 +56,12 @@ describe('storage: nessun dato personale in cache condivise', () => {
   });
 
   it('config, preset e bozza si salvano e rileggono senza nomi', () => {
-    saveConfig({ regionId: 'biella', params: DEFAULT_PARAMS });
-    expect(loadConfig().regionId).toBe('biella');
+    saveConfig({ regionId: 'neviano', params: DEFAULT_PARAMS });
+    expect(loadConfig().regionId).toBe('neviano');
     saveMappingPreset('Comune 2026', ['Nome', 'Via'], { nome: 0, via: 1 });
     expect(Object.keys(loadMappingPresets())).toContain('Comune 2026');
     saveDraft({
-      regionId: 'biella',
+      regionId: 'neviano',
       direction: 'andata',
       stops: [{ id: 's1', label: 'Via Prova 12', lat: 45.5, lon: 8, seats: 2, wc: 1 }],
     });

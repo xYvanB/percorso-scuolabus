@@ -288,7 +288,12 @@ export class Geocoder {
     if (best) {
       // ambiguità: due candidati quasi a pari merito (stessa via in comuni diversi) → non dichiarare "trovato"
       const second = candidates[1];
-      if (second && best.conf - second.conf < 0.03 && Math.abs(second.lat - best.lat) > 0.002) {
+      if (
+        second &&
+        best.conf - second.conf < 0.03 &&
+        norm(second.city) !== norm(best.city) &&
+        Math.abs(second.lat - best.lat) > 0.002
+      ) {
         conf = Math.min(conf, SOGLIA_TROVATO - 0.01);
       }
       best.conf = +conf.toFixed(4);

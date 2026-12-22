@@ -72,7 +72,6 @@ describe('igiene del repository', () => {
       'public/favicon.svg',
       'data-build/build.mjs',
       'data-build/README.md',
-      '.github/workflows/pages.yml',
       'LICENSE',
       'NOTICE',
       'README.md',
