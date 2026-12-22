@@ -355,6 +355,8 @@ const entry = {
   bbox,
   addr: `data/addr-${id}.sqlite`,
   map: `data/${mapName}`,
+  minzoom: header.minZoom,
+  maxzoom: header.maxZoom,
   build: buildDate,
   civici: rows.length,
   quotaVia: +quotaVia.toFixed(4),

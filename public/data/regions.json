@@ -11,6 +11,8 @@
       ],
       "addr": "data/addr-biella.sqlite",
       "map": "data/map-biella.pmtiles",
+      "minzoom": 0,
+      "maxzoom": 15,
       "build": "2026-12-22",
       "civici": 73846,
       "quotaVia": 0.7793
