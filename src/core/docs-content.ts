@@ -145,7 +145,7 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
       },
       {
         h: 'Qualità verificata',
-        p: 'Confronto con forza bruta su 6, 7 e 8 tappe (stesso numero di veicoli e costo entro il 2%) e test di determinismo su 16 tappe con maxRide; 200 tappe con 6 veicoli risolte in circa 2 s. Non è un ottimo garantito: è un’euristica con qualità misurata su questi casi.',
+        p: 'Confronto con forza bruta su 6, 7 e 8 tappe (stesso numero di veicoli e costo entro il 2%) e test di determinismo su 16 tappe con maxRide; 200 tappe con 6 veicoli risolte in circa 2 s. Non è un ottimo garantito: è un’euristica con qualità misurata su questi casi. La geometria di ogni gamba è ricostruita sul grafo (Dijkstra con predecessori) e disegnata come polilinea stradale; la mappa mostra etichette di vie e luoghi (glifi Noto Sans locali).',
       },
     ],
   },
