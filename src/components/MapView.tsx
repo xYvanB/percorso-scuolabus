@@ -1,0 +1,351 @@
+import { useEffect, useRef } from 'react';
+import {
+  Map as MlMap,
+  Marker,
+  NavigationControl,
+  addProtocol,
+  setWorkerUrl,
+  type StyleSpecification,
+  type GeoJSONSource,
+  type MapMouseEvent,
+} from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { Protocol } from 'pmtiles';
+import type { LatLon } from '../core/types';
+
+let protocolAdded = false;
+let workerUrlSet = false;
+
+export interface MapMarker {
+  lon: number;
+  lat: number;
+  label: string;
+  color: string;
+  kind: 'stop' | 'school' | 'depot';
+  title?: string;
+}
+
+export interface MapViewProps {
+  /** URL (già risolto) del pmtiles dell'area */
+  mapUrl: string;
+  bbox?: [number, number, number, number];
+  minzoom?: number;
+  maxzoom?: number;
+  features?: unknown[];
+  markers?: MapMarker[];
+  /** inquadra i marker (risultati) invece del bbox dell'area */
+  fitToContent?: boolean;
+  pickMode?: boolean;
+  pickPoint?: LatLon | null;
+  onPick?: (p: LatLon) => void;
+  onReady?: (map: MlMap) => void;
+  height?: number;
+  ariaLabel?: string;
+}
+
+function basemapStyle(
+  absMapUrl: string,
+  bbox: [number, number, number, number] | undefined,
+  minzoom: number,
+  maxzoom: number,
+): StyleSpecification {
+  // tiles espliciti + minzoom/maxzoom: niente TileJSON via protocollo (con MapLibre 6 il source url non veniva caricato)
+  return {
+    version: 8,
+    sources: {
+      pm: {
+        type: 'vector',
+        tiles: [`pmtiles://${absMapUrl}/{z}/{x}/{y}`],
+        minzoom,
+        maxzoom,
+        bounds: bbox,
+        attribution: '© OpenStreetMap contributors · Protomaps',
+      },
+    },
+    layers: [
+      { id: 'bg', type: 'background', paint: { 'background-color': '#f3f6f1' } },
+      {
+        id: 'earth',
+        type: 'fill',
+        source: 'pm',
+        'source-layer': 'earth',
+        paint: { 'fill-color': '#edf2e3' },
+      },
+      {
+        id: 'landuse',
+        type: 'fill',
+        source: 'pm',
+        'source-layer': 'landuse',
+        paint: { 'fill-color': '#e4eddb', 'fill-opacity': 0.55 },
+      },
+      {
+        id: 'water',
+        type: 'fill',
+        source: 'pm',
+        'source-layer': 'water',
+        paint: { 'fill-color': '#bcdcf0' },
+      },
+      {
+        id: 'buildings',
+        type: 'fill',
+        source: 'pm',
+        'source-layer': 'buildings',
+        minzoom: 14,
+        filter: ['==', ['get', 'kind'], 'building'],
+        paint: { 'fill-color': '#ddd8cf', 'fill-opacity': 0.85 },
+      },
+      {
+        id: 'road-minor',
+        type: 'line',
+        source: 'pm',
+        'source-layer': 'roads',
+        filter: ['match', ['get', 'kind'], ['minor_road', 'service'], true, false],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#ffffff',
+          'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 11, 0.8, 15, 4, 18, 14],
+        },
+      },
+      {
+        id: 'road-medium',
+        type: 'line',
+        source: 'pm',
+        'source-layer': 'roads',
+        filter: ['==', ['get', 'kind'], 'medium_road'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#f3efe4',
+          'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 10, 1.2, 15, 6, 18, 20],
+        },
+      },
+      {
+        id: 'road-major',
+        type: 'line',
+        source: 'pm',
+        'source-layer': 'roads',
+        filter: ['match', ['get', 'kind'], ['major_road', 'highway'], true, false],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#f0d184',
+          'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 9, 1.5, 14, 7, 18, 26],
+        },
+      },
+    ],
+  };
+}
+
+export default function MapView({
+  mapUrl,
+  bbox,
+  minzoom = 0,
+  maxzoom = 15,
+  features,
+  fitToContent,
+  markers,
+  pickMode,
+  pickPoint,
+  onPick,
+  onReady,
+  height = 460,
+  ariaLabel = 'Mappa dei percorsi',
+}: MapViewProps) {
+  const container = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<MlMap | null>(null);
+  const markerObjs = useRef<Marker[]>([]);
+  const pickMarker = useRef<Marker | null>(null);
+  const lastFitKey = useRef('');
+  const onPickRef = useRef(onPick);
+  onPickRef.current = onPick;
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
+
+  // crea la mappa una volta
+  useEffect(() => {
+    if (!container.current) return;
+    if (!protocolAdded) {
+      const protocol = new Protocol();
+      // MapLibre 6 vuole ArrayBuffer (non Uint8Array) e una Promise dal protocollo: adattatore minimo.
+      addProtocol('pmtiles', (async (params: unknown, abort: AbortController) => {
+        const res = (await protocol.tile(params as never, abort)) as {
+          data?: Uint8Array | ArrayBuffer | null;
+          cacheControl?: string;
+          expires?: string;
+        };
+        const raw = res?.data;
+        let data: ArrayBuffer;
+        if (raw instanceof Uint8Array) data = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer;
+        else if (raw instanceof ArrayBuffer) data = raw;
+        else data = new ArrayBuffer(0);
+        return { data, cacheControl: res?.cacheControl, expires: res?.expires };
+      }) as never);
+      protocolAdded = true;
+    }
+    if (!workerUrlSet) {
+      // MapLibre 6: il worker va servito dalla stessa origine (niente CDN, compatibile CSP)
+      const base = import.meta.env.BASE_URL || '/';
+      setWorkerUrl(new URL(`${base}maplibre-gl-worker.mjs`, window.location.href).href);
+      workerUrlSet = true;
+    }
+    const abs = new URL(mapUrl, window.location.href).href;
+    const map = new MlMap({
+      container: container.current,
+      style: basemapStyle(abs, bbox, minzoom, maxzoom),
+      center: bbox ? [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2] : [8.05, 45.56],
+      zoom: bbox ? 10 : 12,
+      // v6: le opzioni WebGL stanno in canvasContextAttributes; preserveDrawingBuffer serve a toDataURL()
+      canvasContextAttributes: { preserveDrawingBuffer: true },
+      attributionControl: { compact: true },
+      dragRotate: false,
+      pitchWithRotate: false,
+    });
+    map.touchZoomRotate.disableRotation();
+    map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
+    const initialBbox = bbox;
+    map.on('click', (e: MapMouseEvent) => {
+      onPickRef.current?.({ lat: e.lngLat.lat, lon: e.lngLat.lng });
+    });
+    map.on('load', () => {
+      // fitBounds dopo il load: prima il contenitore può avere dimensioni nulle
+      if (initialBbox && !fitToContent) {
+        map.fitBounds(
+          [
+            [initialBbox[0], initialBbox[1]],
+            [initialBbox[2], initialBbox[3]],
+          ],
+          { padding: 16, animate: false },
+        );
+      }
+      map.addSource('overlay', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+      map.addLayer({
+        id: 'routes-line',
+        type: 'line',
+        source: 'overlay',
+        filter: ['==', ['get', 'kind'], 'route'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['coalesce', ['get', 'color'], '#1d4ed8'],
+          'line-width': 4,
+          'line-opacity': 0.85,
+        },
+      });
+      map.addLayer({
+        id: 'stops-circle',
+        type: 'circle',
+        source: 'overlay',
+        filter: ['match', ['get', 'kind'], ['stop', 'school', 'depot'], true, false],
+        paint: {
+          'circle-radius': ['match', ['get', 'kind'], 'stop', 7, 9],
+          'circle-color': ['coalesce', ['get', 'color'], '#14532d'],
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 2,
+        },
+      });
+    });
+    mapRef.current = map;
+    onReadyRef.current?.(map);
+    return () => {
+      markerObjs.current.forEach((m) => m.remove());
+      markerObjs.current = [];
+      pickMarker.current?.remove();
+      pickMarker.current = null;
+      map.remove();
+      mapRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapUrl]);
+
+  // aggiorna overlay GeoJSON
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => {
+      const src = map.getSource('overlay') as GeoJSONSource | undefined;
+      if (!src) return;
+      src.setData({ type: 'FeatureCollection', features: (features ?? []) as never });
+    };
+    if (map.isStyleLoaded()) apply();
+    else map.once('load', apply);
+  }, [features]);
+
+  // marker HTML (numeri tappe, scuola, rimesse)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => {
+      markerObjs.current.forEach((m) => m.remove());
+      markerObjs.current = [];
+      if (fitToContent && markers && markers.length) {
+        const key = markers.map((m) => `${m.lon.toFixed(4)},${m.lat.toFixed(4)},${m.label}`).join(';');
+        if (key !== lastFitKey.current) {
+          lastFitKey.current = key;
+          let w = Infinity, so = Infinity, e = -Infinity, n = -Infinity;
+          for (const m of markers) {
+            w = Math.min(w, m.lon);
+            e = Math.max(e, m.lon);
+            so = Math.min(so, m.lat);
+            n = Math.max(n, m.lat);
+          }
+          map.fitBounds(
+            [
+              [w, so],
+              [e, n],
+            ],
+            { padding: 48, maxZoom: 15, animate: false },
+          );
+        }
+      }
+      for (const mk of markers ?? []) {
+        const el = document.createElement('div');
+        el.className = `map-marker map-marker-${mk.kind}`;
+        el.textContent = mk.label;
+        el.style.borderColor = mk.color;
+        if (mk.kind === 'stop') el.style.background = mk.color;
+        if (mk.title) el.title = mk.title;
+        const m = new Marker({ element: el, anchor: 'center' })
+          .setLngLat([mk.lon, mk.lat])
+          .addTo(map);
+        markerObjs.current.push(m);
+      }
+    };
+    if (map.isStyleLoaded()) apply();
+    else map.once('load', apply);
+  }, [markers, fitToContent]);
+
+  // marker del punto da correggere
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    pickMarker.current?.remove();
+    pickMarker.current = null;
+    if (pickPoint) {
+      const el = document.createElement('div');
+      el.className = 'map-marker map-marker-pick';
+      el.textContent = '📍';
+      pickMarker.current = new Marker({ element: el, anchor: 'bottom' })
+        .setLngLat([pickPoint.lon, pickPoint.lat])
+        .addTo(map);
+      map.easeTo({ center: [pickPoint.lon, pickPoint.lat] });
+    }
+  }, [pickPoint]);
+
+  // cursore modalità picking
+  useEffect(() => {
+    const el = container.current;
+    if (!el) return;
+    el.style.cursor = pickMode ? 'crosshair' : '';
+  }, [pickMode]);
+
+  return (
+    <div
+      ref={container}
+      className="map-view"
+      style={{ height }}
+      role="application"
+      aria-label={ariaLabel}
+      data-pick={pickMode ? '1' : '0'}
+    />
+  );
+}

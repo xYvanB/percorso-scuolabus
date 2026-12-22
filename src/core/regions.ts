@@ -6,6 +6,8 @@ export interface RegionInfo {
   bbox: [number, number, number, number];
   addr: string;
   map: string;
+  minzoom?: number;
+  maxzoom?: number;
   build: string;
   civici: number;
   quotaVia: number;

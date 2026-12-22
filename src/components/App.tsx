@@ -1,17 +1,1978 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  FIELDS,
+  autoDetectMapping,
+  buildChildren,
+  childrenErrors,
+  previewRows,
+  readWorkbook,
+  validChildren,
+  type ChildRecord,
+  type FieldKey,
+  type Mapping,
+  type SheetData,
+  type WorkbookData,
+} from '../core/importer';
+import {
+  dataUrl,
+  loadRegions,
+  type RegionInfo,
+} from '../core/regions';
+import { loadGeocoder, Geocoder, type GeoCandidate, type GeoResult } from '../core/geocoder';
+import { computeMatrixInWorker, type MatrixOutput } from '../core/net';
+import { ctxFromInput, solve } from '../core/solver';
+import { schedule as buildSchedule, REASON_LABEL, type ScheduleResult, type UnservedStop } from '../core/schedule';
+import type {
+  Direction,
+  Kid,
+  Matrix,
+  RoutePlan,
+  School,
+  SolveLock,
+  SolveParams,
+  SolveResult,
+  SolveVehicle,
+  Stop,
+  Vehicle,
+} from '../core/types';
+import { DEFAULT_PARAMS } from '../core/types';
+import {
+  fmtDur,
+  fmtKm,
+  fmtTime,
+  parseTime,
+  VEHICLE_COLORS,
+  roundCoord,
+} from '../core/format';
+import {
+  clearGeocache,
+  geoKey,
+  loadConfig,
+  loadGeocache,
+  loadMappingPresets,
+  saveConfig,
+  saveDraft,
+  saveGeocacheEntry,
+  saveMappingPreset,
+} from '../core/storage';
+import MapView, { type MapMarker } from './MapView';
+import PrintSheet from './PrintSheet.tsx';
+import { exportExcel, downloadText, scenarioJson, parseScenario, type Scenario } from '../core/export';
 
-// Isola React dell'app: in fase 1 è solo lo scheletro delle sezioni.
+type Step = 'import' | 'geocode' | 'config' | 'results';
+type PickTarget = { kind: 'address'; key: string } | { kind: 'school' } | { kind: 'depot'; vehicleId: string } | null;
+
+interface AddrEntry {
+  key: string;
+  via: string;
+  civico: string;
+  cap: string;
+  comune: string;
+  andata: number;
+  ritorno: number;
+}
+
+interface GeoState {
+  status: 'found' | 'dubbio' | 'non_trovato' | 'confermato' | 'manuale';
+  conf: number;
+  best: GeoCandidate | null;
+  candidates: GeoCandidate[];
+  lat?: number;
+  lon?: number;
+}
+
+interface PreparedDir {
+  dir: Direction;
+  stops: Stop[];
+  vehicles: Vehicle[];
+  solveVehicles: SolveVehicle[];
+  matrix: Matrix;
+  ctx: ReturnType<typeof ctxFromInput>;
+  extraUnserved: UnservedStop[];
+}
+
+interface DirResult {
+  result: SolveResult;
+  sched: ScheduleResult;
+  prepared: PreparedDir;
+}
+
+const STEPS: { id: Step; label: string }[] = [
+  { id: 'import', label: '1 · Importa' },
+  { id: 'geocode', label: '2 · Indirizzi' },
+  { id: 'config', label: '3 · Scuola e mezzi' },
+  { id: 'results', label: '4 · Percorsi' },
+];
+
+function titleCase(s: string): string {
+  return s.replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+const defaultSchool: School = { name: 'Scuola primaria', lat: 45.559, lon: 8.053 };
+const defaultVehicles: Vehicle[] = [
+  {
+    id: 'v1',
+    name: 'Scuolabus 1',
+    seats: 30,
+    wc: 1,
+    acc: true,
+    depot: { lat: 45.552, lon: 8.058, label: 'Rimessa comunale' },
+    color: VEHICLE_COLORS[0],
+    forward: true,
+    return: true,
+    returnToDepot: true,
+  },
+  {
+    id: 'v2',
+    name: 'Scuolabus 2',
+    seats: 16,
+    wc: 0,
+    acc: false,
+    depot: { lat: 45.566, lon: 8.045, label: 'Rimessa comunale' },
+    color: VEHICLE_COLORS[1],
+    forward: true,
+    return: true,
+    returnToDepot: true,
+  },
+];
+
 export default function App() {
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  const [step, setStep] = useState<Step>('import');
+  const [regions, setRegions] = useState<RegionInfo[]>([]);
+  const [regionId, setRegionId] = useState('');
+  const [workbook, setWorkbook] = useState<WorkbookData | null>(null);
+  const [sheetIdx, setSheetIdx] = useState(0);
+  const [mapping, setMapping] = useState<Mapping>({});
+  const [presets, setPresets] = useState<Record<string, { headers: string[]; mapping: Mapping }>>({});
+  const [presetName, setPresetName] = useState('');
+  const [children, setChildren] = useState<ChildRecord[]>([]);
+  const [geoMap, setGeoMap] = useState<Record<string, GeoState>>({});
+  const [geoBusy, setGeoBusy] = useState(false);
+  const [geoError, setGeoError] = useState('');
+  const [editQueries, setEditQueries] = useState<Record<string, string>>({});
+  const [pickTarget, setPickTarget] = useState<PickTarget>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [school, setSchool] = useState<School>(defaultSchool);
+  const [vehicles, setVehicles] = useState<Vehicle[]>(defaultVehicles);
+  const [params, setParams] = useState<SolveParams>(DEFAULT_PARAMS);
+  const [locks, setLocks] = useState<Record<Direction, Record<string, string>>>({ andata: {}, ritorno: {} });
+  const [direction, setDirection] = useState<Direction>('andata');
+  const [dirResults, setDirResults] = useState<Partial<Record<Direction, DirResult>>>({});
+  const [computing, setComputing] = useState(false);
+  const [progress, setProgress] = useState<{ label: string; done: number; total: number } | null>(null);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [resultSignature, setResultSignature] = useState('');
+  const [importError, setImportError] = useState('');
+  const [printPayload, setPrintPayload] = useState<Scenario | null>(null);
+  const [mapImage, setMapImage] = useState<string | null>(null);
+
+  const geocoderRef = useRef<Geocoder | null>(null);
+  const geocoderRegionRef = useRef('');
+  const geocoderPromiseRef = useRef<Promise<Geocoder> | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const mapRef = useRef<import('maplibre-gl').MapLibreMap | null>(null);
+  const resultsRef = useRef<HTMLDivElement | null>(null);
+  const geoEffectRunning = useRef(false);
+  const restoredRef = useRef(false);
+
+  // ---- avvio: manifest aree + configurazione salvata + bozza ----
+  useEffect(() => {
+    loadRegions()
+      .then((r) => {
+        setRegions(r);
+        const cfg = loadConfig();
+        setPresets(loadMappingPresets());
+        const savedRegion = cfg.regionId && r.some((x) => x.id === cfg.regionId) ? cfg.regionId : r[0]?.id || '';
+        setRegionId((prev) => prev || savedRegion);
+        if (!restoredRef.current) {
+          restoredRef.current = true;
+          if (cfg.vehicles?.length) setVehicles(cfg.vehicles);
+          if (cfg.school) setSchool(cfg.school);
+          if (cfg.params) setParams({ ...DEFAULT_PARAMS, ...cfg.params });
+          if (cfg.mapping) setMapping(cfg.mapping);
+        }
+      })
+      .catch((e) => setError(String(e.message || e)));
+  }, []);
+
+  const region = useMemo(() => regions.find((r) => r.id === regionId) || null, [regions, regionId]);
+
+  const sheet: SheetData | null = workbook?.sheets[sheetIdx] ?? null;
+
+  // ricalcola i bambini quando cambiano foglio o mappatura
+  useEffect(() => {
+    if (!sheet) {
+      setChildren([]);
+      return;
+    }
+    setChildren(buildChildren(sheet, mapping));
+  }, [sheet, mapping]);
+
+  const valid = useMemo(() => validChildren(children), [children]);
+  const invalid = useMemo(() => childrenErrors(children), [children]);
+
+  const addresses = useMemo<AddrEntry[]>(() => {
+    const map = new Map<string, AddrEntry>();
+    for (const c of valid) {
+      if (c.usaAndata) {
+        const key = geoKey(c.via, c.civico, c.comune);
+        const prev = map.get(key);
+        if (prev) prev.andata++;
+        else
+          map.set(key, {
+            key,
+            via: c.via,
+            civico: c.civico,
+            cap: c.cap,
+            comune: c.comune,
+            andata: 1,
+            ritorno: 0,
+          });
+      }
+      if (c.usaRitorno) {
+        const key = geoKey(c.viaRitorno, c.civicoRitorno, c.comuneRitorno);
+        const prev = map.get(key);
+        if (prev) prev.ritorno++;
+        else
+          map.set(key, {
+            key,
+            via: c.viaRitorno,
+            civico: c.civicoRitorno,
+            cap: c.capRitorno,
+            comune: c.comuneRitorno,
+            andata: 0,
+            ritorno: 1,
+          });
+      }
+    }
+    return [...map.values()].sort((a, b) => a.key.localeCompare(b.key));
+  }, [valid]);
+
+  const coordsByKey = useMemo<Record<string, { lat: number; lon: number }>>(() => {
+    const out: Record<string, { lat: number; lon: number }> = {};
+    for (const [k, g] of Object.entries(geoMap)) {
+      if (g.lat != null && g.lon != null) out[k] = { lat: g.lat, lon: g.lon };
+    }
+    return out;
+  }, [geoMap]);
+
+  const resolvedCount = Object.keys(coordsByKey).length;
+  const pendingAddresses = addresses.filter((a) => !coordsByKey[a.key]);
+
+  // ---- salva configurazione (senza nomi) ----
+  useEffect(() => {
+    if (!regionId && !restoredRef.current) return;
+    saveConfig({ regionId, vehicles, school, params, mapping });
+  }, [regionId, vehicles, school, params, mapping]);
+
+  // ---- caricamento geocoder quando serve ----
+  const ensureGeocoder = useCallback(async (r: RegionInfo): Promise<Geocoder> => {
+    if (geocoderRef.current && geocoderRegionRef.current === r.id) return geocoderRef.current;
+    if (geocoderPromiseRef.current && geocoderRegionRef.current === r.id) return geocoderPromiseRef.current;
+    geocoderRegionRef.current = r.id;
+    const p = loadGeocoder(dataUrl(r.addr)).then((g) => {
+      geocoderRef.current = g;
+      return g;
+    });
+    geocoderPromiseRef.current = p;
+    return p;
+  }, []);
+
+  // geocodifica automatica entrando nello step indirizzi
+  useEffect(() => {
+    if (step !== 'geocode' || !region || !addresses.length) return;
+    if (geoEffectRunning.current) return;
+    const cache = loadGeocache();
+    const pending = addresses.filter((a) => !geoMap[a.key]);
+    if (!pending.length) return;
+    geoEffectRunning.current = true;
+    setGeoBusy(true);
+    setGeoError('');
+    (async () => {
+      try {
+        const geo = await ensureGeocoder(region);
+        const next: Record<string, GeoState> = { ...geoMap };
+        let processed = 0;
+        for (const a of pending) {
+          const cached = cache[a.key];
+          if (cached) {
+            next[a.key] = {
+              status: 'confermato',
+              conf: 1,
+              best: { id: -1, street: a.via, num: a.civico, cap: a.cap, city: a.comune, lat: cached[0], lon: cached[1], conf: 1 },
+              candidates: [],
+              lat: cached[0],
+              lon: cached[1],
+            };
+          } else {
+            const res = geo.find({ street: a.via, num: a.civico, city: a.comune });
+            if (res.status === 'found' && res.best) {
+              saveGeocacheEntry(a.key, res.best.lat, res.best.lon);
+              next[a.key] = {
+                status: 'found',
+                conf: res.conf,
+                best: res.best,
+                candidates: res.candidates,
+                lat: res.best.lat,
+                lon: res.best.lon,
+              };
+            } else {
+              next[a.key] = {
+                status: res.status === 'dubbio' ? 'dubbio' : 'non_trovato',
+                conf: res.conf,
+                best: res.best,
+                candidates: res.candidates,
+              };
+            }
+          }
+          processed++;
+          if (processed % 25 === 0) setProgress({ label: 'Geocodifica indirizzi…', done: processed, total: pending.length });
+        }
+        setGeoMap(next);
+        setProgress(null);
+      } catch (e) {
+        setGeoError(String((e as Error).message || e));
+      } finally {
+        setGeoBusy(false);
+        geoEffectRunning.current = false;
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, region, addresses, ensureGeocoder]);
+
+  // ---- import file ----
+  async function onFile(file: File | null | undefined) {
+    if (!file) return;
+    setImportError('');
+    setError('');
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = readWorkbook(buf, file.name);
+      if (!wb.sheets.length || !wb.sheets[0].headers.length) {
+        setImportError('Il file non contiene righe con intestazioni.');
+        return;
+      }
+      setWorkbook(wb);
+      setSheetIdx(0);
+      const auto = autoDetectMapping(wb.sheets[0].headers);
+      setMapping(auto);
+      setGeoMap({});
+      setEditQueries({});
+      setDirResults({});
+      setLocks({ andata: {}, ritorno: {} });
+      setNotice('');
+    } catch (e) {
+      setImportError(`Lettura fallita: ${(e as Error).message || e}`);
+    }
+  }
+
+  function selectSheet(i: number) {
+    setSheetIdx(i);
+    const sh = workbook?.sheets[i];
+    if (sh) setMapping(autoDetectMapping(sh.headers));
+    setGeoMap({});
+  }
+
+  function savePreset() {
+    if (!sheet || !presetName.trim()) return;
+    const all = saveMappingPreset(presetName.trim(), sheet.headers, mapping);
+    setPresets(all);
+    setPresetName('');
+    setNotice(`Preset «${presetName.trim()}» salvato.`);
+  }
+
+  function applyPreset(name: string) {
+    const p = presets[name];
+    if (!p) return;
+    // riapplica per indice se le intestazioni coincidono, altrimenti per nome
+    const next: Mapping = {};
+    for (const [field, col] of Object.entries(p.mapping) as [FieldKey, number | null][]) {
+      if (col == null) {
+        next[field] = null;
+        continue;
+      }
+      const header = p.headers[col];
+      const idx = sheet ? sheet.headers.indexOf(header) : -1;
+      next[field] = idx >= 0 ? idx : col;
+    }
+    setMapping(next);
+    setGeoMap({});
+    setNotice(`Preset «${name}» applicato.`);
+  }
+
+  // ---- geocoding: azioni manuali ----
+  function acceptCandidate(key: string, cand: GeoCandidate) {
+    saveGeocacheEntry(key, cand.lat, cand.lon);
+    setGeoMap((prev) => ({
+      ...prev,
+      [key]: { status: 'confermato', conf: cand.conf, best: cand, candidates: [], lat: cand.lat, lon: cand.lon },
+    }));
+  }
+
+  function searchEdited(key: string) {
+    const geo = geocoderRef.current;
+    const text = editQueries[key];
+    if (!geo || !text?.trim()) return;
+    const res: GeoResult = geo.find(text);
+    const best = res.best;
+    if (res.status === 'found' && best) {
+      saveGeocacheEntry(key, best.lat, best.lon);
+      setGeoMap((prev) => ({
+        ...prev,
+        [key]: { status: 'found', conf: res.conf, best, candidates: res.candidates, lat: best.lat, lon: best.lon },
+      }));
+    } else {
+      setGeoMap((prev) => ({
+        ...prev,
+        [key]: {
+          status: res.status === 'dubbio' ? 'dubbio' : 'non_trovato',
+          conf: res.conf,
+          best: res.best,
+          candidates: res.candidates,
+        },
+      }));
+    }
+  }
+
+  function onMapPick(p: { lat: number; lon: number }) {
+    if (!pickTarget) return;
+    if (pickTarget.kind === 'address') {
+      const key = pickTarget.key;
+      saveGeocacheEntry(key, p.lat, p.lon);
+      setGeoMap((prev) => ({
+        ...prev,
+        [key]: {
+          status: 'manuale',
+          conf: 1,
+          best: { id: -2, street: prev[key]?.best?.street || '', num: '', cap: '', city: '', lat: p.lat, lon: p.lon, conf: 1 },
+          candidates: [],
+          lat: p.lat,
+          lon: p.lon,
+        },
+      }));
+      setPickTarget(null);
+    } else if (pickTarget.kind === 'school') {
+      setSchool((s) => ({ ...s, lat: roundCoord(p.lat), lon: roundCoord(p.lon) }));
+      setPickTarget(null);
+    } else if (pickTarget.kind === 'depot') {
+      setVehicles((vs) => vs.map((v) => (v.id === pickTarget.vehicleId ? { ...v, depot: { ...v.depot, lat: roundCoord(p.lat), lon: roundCoord(p.lon) } } : v)));
+      setPickTarget(null);
+    }
+  }
+
+  // ---- stops per direzione ----
+  function buildStops(dir: Direction): { stops: Stop[]; unresolved: ChildRecord[] } {
+    const map = new Map<string, Stop>();
+    const unresolved: ChildRecord[] = [];
+    for (const c of valid) {
+      const useDir = dir === 'andata' ? c.usaAndata : c.usaRitorno;
+      if (!useDir) continue;
+      const via = dir === 'andata' ? c.via : c.viaRitorno;
+      const civ = dir === 'andata' ? c.civico : c.civicoRitorno;
+      const comune = dir === 'andata' ? c.comune : c.comuneRitorno;
+      const key = geoKey(via, civ, comune);
+      const coord = coordsByKey[key];
+      if (!coord) {
+        unresolved.push(c);
+        continue;
+      }
+      let st = map.get(key);
+      if (!st) {
+        st = {
+          id: `${dir}:${key}`,
+          label: `${titleCase(via || 'Via')} ${civ || ''}${comune ? `, ${titleCase(comune)}` : ''}`.replace(/\s+/g, ' ').trim(),
+          lat: coord.lat,
+          lon: coord.lon,
+          kids: [],
+          seats: 0,
+          wc: 0,
+        };
+        map.set(key, st);
+      }
+      const kid: Kid = { id: c.id, nome: c.nome || 'Bambino', wc: c.wc };
+      st.kids.push(kid);
+      if (c.wc) st.wc++;
+      else st.seats++;
+    }
+    const stops = [...map.values()].sort((a, b) => a.id.localeCompare(b.id));
+    return { stops, unresolved };
+  }
+
+  function makeSignature(): string {
+    return JSON.stringify({
+      regionId,
+      school,
+      vehicles,
+      params,
+      locks,
+      stopsA: buildStops('andata').stops.map((s) => [s.id, s.seats, s.wc]),
+      stopsR: buildStops('ritorno').stops.map((s) => [s.id, s.seats, s.wc]),
+    });
+  }
+
+  // ---- calcolo completo: grafo + matrice (worker) + solve + schedule ----
+  async function runSolve() {
+    setError('');
+    setNotice('');
+    if (!region) {
+      setError('Scegli prima un\'area dati.');
+      return;
+    }
+    if (!Number.isFinite(school.lat) || !Number.isFinite(school.lon)) {
+      setError('Coordinate della scuola mancanti.');
+      return;
+    }
+    const availVehicles = vehicles.filter((v) => v.forward || v.return);
+    if (!availVehicles.length) {
+      setError('Serve almeno un veicolo disponibile.');
+      return;
+    }
+    const a = buildStops('andata');
+    const r = buildStops('ritorno');
+    if (!a.stops.length && !r.stops.length) {
+      setError('Nessuna tappa geocodificata: correggi gli indirizzi prima di calcolare.');
+      setStep('geocode');
+      return;
+    }
+    const abort = new AbortController();
+    abortRef.current = abort;
+    setStep('results');
+    setComputing(true);
+    setProgress({ label: 'Carico la mappa stradale…', done: 0, total: 1 });
+    try {
+      // punti unici: tappe di entrambe le direzioni + scuola + rimesse
+      const pointKeys: string[] = [];
+      const pointIndex = new Map<string, number>();
+      const addPoint = (key: string) => {
+        if (!pointIndex.has(key)) {
+          pointIndex.set(key, pointKeys.length);
+          pointKeys.push(key);
+        }
+        return pointIndex.get(key)!;
+      };
+      const stopPointIdx: Record<Direction, number[]> = { andata: [], ritorno: [] };
+      for (const s of a.stops) stopPointIdx.andata.push(addPoint(`stop:${s.id}`));
+      for (const s of r.stops) stopPointIdx.ritorno.push(addPoint(`stop:${s.id}`));
+      const schoolIdx = addPoint('school');
+      const depotIdx = new Map<string, number>();
+      for (const v of availVehicles) depotIdx.set(v.id, addPoint(`depot:${v.id}`));
+      const coordsOf = (key: string): { lat: number; lon: number } => {
+        if (key === 'school') return { lat: school.lat, lon: school.lon };
+        if (key.startsWith('depot:')) {
+          const v = vehicles.find((x) => x.id === key.slice(6))!;
+          return { lat: v.depot.lat, lon: v.depot.lon };
+        }
+        const id = key.slice(5); // "andata:chiave" | "ritorno:chiave"
+        const st = (a.stops.concat(r.stops)).find((s) => s.id === id);
+        if (!st) throw new Error('tappa non trovata');
+        return { lat: st.lat, lon: st.lon };
+      };
+      const points = pointKeys.map((k) => coordsOf(k));
+      // bbox delle tappe (+3 km dentro il worker): non tutto il bbox della regione
+      let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
+      for (const p of points) {
+        minLat = Math.min(minLat, p.lat);
+        maxLat = Math.max(maxLat, p.lat);
+        minLon = Math.min(minLon, p.lon);
+        maxLon = Math.max(maxLon, p.lon);
+      }
+      const pad = 0.005;
+      const workBbox: [number, number, number, number] = [minLon - pad, minLat - pad, maxLon + pad, maxLat + pad];
+      const matrixOut: MatrixOutput = await computeMatrixInWorker({
+        mapUrl: dataUrl(region.map),
+        bbox: workBbox,
+        points,
+        coef: params.coef,
+        signal: abort.signal,
+        onProgress: (p) => {
+          if (p.phase === 'tiles' || p.phase === 'graph') {
+            setProgress({ label: 'Leggo strade e incroci dalla mappa…', done: p.done, total: p.total });
+          } else if (p.phase === 'matrix') {
+            setProgress({ label: 'Calcolo tempi e distanze…', done: p.done, total: p.total });
+          } else if (p.phase === 'snap') {
+            setProgress({ label: 'Aggancio gli indirizzi alle strade…', done: p.done, total: p.total });
+          }
+        },
+      });
+
+      setProgress({ label: 'Ottimizzo i percorsi…', done: 0, total: 1 });
+      const prepared: Partial<Record<Direction, PreparedDir>> = {};
+      for (const dir of ['andata', 'ritorno'] as Direction[]) {
+        const bs = dir === 'andata' ? a : r;
+        const list = bs.stops;
+        const pIdx = stopPointIdx[dir];
+        const extraUnserved: UnservedStop[] = [];
+        // bambini con indirizzo non ancora geocodificato: finiscono tra i non serviti, il calcolo prosegue
+        const unresolvedByKey = new Map<string, UnservedStop>();
+        for (const c of bs.unresolved) {
+          const via = dir === 'andata' ? c.via : c.viaRitorno;
+          const civ = dir === 'andata' ? c.civico : c.civicoRitorno;
+          const comune = dir === 'andata' ? c.comune : c.comuneRitorno;
+          const k = geoKey(via, civ, comune);
+          let u = unresolvedByKey.get(k);
+          if (!u) {
+            u = {
+              stop: -1 - unresolvedByKey.size,
+              label: `${titleCase(via || 'Via')} ${civ}, ${titleCase(comune)} — indirizzo da correggere`,
+              lat: 0,
+              lon: 0,
+              kids: [],
+              reason: 'da_correggere',
+            };
+            unresolvedByKey.set(k, u);
+          }
+          u.kids.push({ id: c.id, nome: c.nome || 'Bambino', wc: c.wc });
+        }
+        extraUnserved.push(...unresolvedByKey.values());
+        const keptStops: Stop[] = [];
+        const keptPointIdx: number[] = [];
+        list.forEach((st, i) => {
+          const pi = pIdx[i];
+          const snap = matrixOut.snaps[pi];
+          if (!snap) {
+            extraUnserved.push({ stop: i, label: st.label, lat: st.lat, lon: st.lon, kids: st.kids, reason: 'da_correggere' });
+          } else {
+            keptStops.push(st);
+            keptPointIdx.push(pi);
+          }
+        });
+        const dirVehicles = availVehicles.filter((v) => (dir === 'andata' ? v.forward : v.return));
+        const solveVehicles: SolveVehicle[] = dirVehicles.map((v, i) => ({
+          id: v.id,
+          name: v.name,
+          seats: Math.max(0, v.seats - (v.acc ? 1 : 0)),
+          wc: v.wc,
+          depotIndex: i,
+        }));
+        // sottomatrice: tappe (0..S-1), scuola (S), rimesse (S+1..)
+        const S = keptStops.length;
+        const V = dirVehicles.length;
+        const n = S + 1 + V;
+        const srcIdx = [...keptPointIdx, schoolIdx, ...dirVehicles.map((v) => depotIdx.get(v.id)!)];
+
+        function buildSub(): Matrix {
+          const dist = new Float64Array(n * n);
+          const time = new Float64Array(n * n);
+          const BIG = 1e9;
+          for (let i = 0; i < n; i++) {
+            for (let j = 0; j < n; j++) {
+              const d = matrixOut.dist[srcIdx[i] * points.length + srcIdx[j]];
+              const t = matrixOut.time[srcIdx[i] * points.length + srcIdx[j]];
+              dist[i * n + j] = Number.isFinite(d) ? d : i === j ? 0 : BIG;
+              time[i * n + j] = Number.isFinite(t) ? t : i === j ? 0 : BIG;
+            }
+          }
+          return { n, stops: S, school: S, depot: dirVehicles.map((_, i) => S + 1 + i), dist, time };
+        }
+        const matrix = buildSub();
+        const solveInputBase = {
+          direction: dir,
+          stops: keptStops.map((s) => ({ seats: s.seats, wc: s.wc, kids: s.kids.length })),
+          vehicles: solveVehicles,
+          matrix,
+          params,
+        };
+        const ctx = ctxFromInput(solveInputBase);
+        prepared[dir] = {
+          dir,
+          stops: keptStops,
+          vehicles: dirVehicles,
+          solveVehicles,
+          matrix,
+          ctx,
+          extraUnserved,
+        };
+      }
+      const next: Partial<Record<Direction, DirResult>> = {};
+      for (const dir of ['andata', 'ritorno'] as Direction[]) {
+        const prep = prepared[dir];
+        if (!prep) continue;
+        if (!prep.vehicles.length) {
+          next[dir] = {
+            result: { direction: dir, routes: [], unserved: prep.stops.map((_, i) => ({ stop: i, reason: 'nessun_veicolo' })), vehiclesUsed: 0, dist: 0, durationSec: 0, cost: 0, ms: 0 },
+            sched: buildSchedule({ direction: dir, routes: [], unserved: prep.stops.map((_, i) => ({ stop: i, reason: 'nessun_veicolo' })), ctx: prep.ctx, stops: prep.stops, vehicles: prep.vehicles, school }),
+            prepared: prep,
+          };
+          continue;
+        }
+        next[dir] = finalizeDir(prep, locks[dir]);
+      }
+      setDirResults(next);
+      const bothEmpty = !next.andata?.sched.routes.length && !next.ritorno?.sched.routes.length;
+      if (bothEmpty) setNotice('Nessun percorso calcolabile con questa configurazione: controlla i motivi dei non serviti.');
+      setResultSignature(makeSignature());
+      // direzione attiva: quella con più tappe servite
+      if (next[direction]?.sched.routes.length === 0 && next[direction === 'andata' ? 'ritorno' : 'andata']?.sched.routes.length) {
+        setDirection(direction === 'andata' ? 'ritorno' : 'andata');
+      }
+    } catch (e) {
+      const err = e as Error;
+      if (err.name === 'AbortError') setNotice('Calcolo annullato.');
+      else setError(`Calcolo non riuscito: ${err.message || err}`);
+    } finally {
+      setComputing(false);
+      setProgress(null);
+      abortRef.current = null;
+    }
+  }
+
+  function finalizeDir(prep: PreparedDir, dirLocks: Record<string, string>): DirResult {
+    const idToIdx = new Map(prep.stops.map((s, i) => [s.id, i]));
+    const solveLocks: SolveLock[] = [];
+    for (const [stopId, vehId] of Object.entries(dirLocks)) {
+      const idx = idToIdx.get(stopId);
+      if (idx != null && prep.vehicles.some((v) => v.id === vehId)) solveLocks.push({ stop: idx, vehicleId: vehId });
+    }
+    const result = solve({
+      direction: prep.dir,
+      stops: prep.stops.map((s) => ({ seats: s.seats, wc: s.wc, kids: s.kids.length })),
+      vehicles: prep.solveVehicles,
+      matrix: prep.matrix,
+      params,
+      locks: solveLocks,
+    });
+    const sched = buildSchedule({
+      direction: prep.dir,
+      routes: result.routes,
+      unserved: result.unserved,
+      ctx: prep.ctx,
+      stops: prep.stops,
+      vehicles: prep.vehicles,
+      school,
+    });
+    // aggiungi le tappe senza strada agganciata
+    if (prep.extraUnserved.length) {
+      sched.unserved = [...sched.unserved, ...prep.extraUnserved];
+    }
+    return { result, sched, prepared: prep };
+  }
+
+  function moveStop(dir: Direction, stopIdx: number, vehicleId: string) {
+    const dr = dirResults[dir];
+    if (!dr) return;
+    const stopId = dr.prepared.stops[stopIdx]?.id;
+    if (!stopId) return;
+    const nextLocks = { ...locks[dir], [stopId]: vehicleId };
+    setLocks((l) => ({ ...l, [dir]: nextLocks }));
+    const updated = finalizeDir(dr.prepared, nextLocks);
+    setDirResults((prev) => ({ ...prev, [dir]: updated }));
+  }
+
+  function toggleLock(dir: Direction, stopId: string, currentVehicleId: string) {
+    const dr = dirResults[dir];
+    if (!dr) return;
+    const nextLocks = { ...locks[dir] };
+    if (nextLocks[stopId]) delete nextLocks[stopId];
+    else nextLocks[stopId] = currentVehicleId;
+    setLocks((l) => ({ ...l, [dir]: nextLocks }));
+    const updated = finalizeDir(dr.prepared, nextLocks);
+    setDirResults((prev) => ({ ...prev, [dir]: updated }));
+  }
+
+  function cancelCalc() {
+    abortRef.current?.abort();
+  }
+
+  // ---- scenario: salva/carica JSON ----
+  function currentScenario(): Scenario {
+    const stopEntries = addresses.map((a) => ({ ...a }));
+    return {
+      versione: 1,
+      creato: new Date().toISOString(),
+      regionId,
+      school,
+      vehicles,
+      params,
+      stops: stopEntries.map((a) => ({
+        key: a.key,
+        via: a.via,
+        civico: a.civico,
+        cap: a.cap,
+        comune: a.comune,
+        lat: coordsByKey[a.key]?.lat,
+        lon: coordsByKey[a.key]?.lon,
+      })),
+      kids: valid.map((c) => ({
+        id: c.id,
+        nome: c.nome,
+        via: c.via,
+        civico: c.civico,
+        cap: c.cap,
+        comune: c.comune,
+        usaAndata: c.usaAndata,
+        usaRitorno: c.usaRitorno,
+        viaRitorno: c.viaRitorno,
+        civicoRitorno: c.civicoRitorno,
+        capRitorno: c.capRitorno,
+        comuneRitorno: c.comuneRitorno,
+        wc: c.wc,
+      })),
+      locks,
+    };
+  }
+
+  function saveScenarioFile() {
+    const sc = currentScenario();
+    downloadText(`scenario-scuolabus-${new Date().toISOString().slice(0, 10)}.json`, scenarioJson(sc), 'application/json');
+    setNotice('Scenario JSON scaricato.');
+  }
+
+  async function loadScenarioFile(file: File | null | undefined) {
+    if (!file) return;
+    setError('');
+    try {
+      const text = await file.text();
+      const sc = parseScenario(text);
+      if (sc.regionId && regions.some((r) => r.id === sc.regionId)) setRegionId(sc.regionId);
+      setSchool(sc.school);
+      setVehicles(sc.vehicles);
+      setParams({ ...DEFAULT_PARAMS, ...sc.params });
+      setLocks(sc.locks || { andata: {}, ritorno: {} });
+      const nextMap: Record<string, GeoState> = {};
+      for (const s of sc.stops) {
+        if (s.lat != null && s.lon != null) {
+          saveGeocacheEntry(s.key, s.lat, s.lon);
+          nextMap[s.key] = {
+            status: 'confermato',
+            conf: 1,
+            best: { id: -1, street: s.via, num: s.civico, cap: s.cap, city: s.comune, lat: s.lat, lon: s.lon, conf: 1 },
+            candidates: [],
+            lat: s.lat,
+            lon: s.lon,
+          };
+        }
+      }
+      setGeoMap(nextMap);
+      setChildren(
+        sc.kids.map((k, i) => ({
+          id: k.id || `s${i}`,
+          sourceRow: i + 1,
+          nome: k.nome,
+          via: k.via,
+          civico: k.civico,
+          cap: k.cap,
+          comune: k.comune,
+          usaAndata: k.usaAndata,
+          usaRitorno: k.usaRitorno,
+          viaRitorno: k.viaRitorno,
+          civicoRitorno: k.civicoRitorno,
+          capRitorno: k.capRitorno,
+          comuneRitorno: k.comuneRitorno,
+          wc: k.wc,
+          errors: [],
+        })),
+      );
+      setWorkbook(null);
+      setDirResults({});
+      setNotice('Scenario caricato: premi «Calcola percorsi».');
+    } catch (e) {
+      setError(`Scenario non valido: ${(e as Error).message || e}`);
+    }
+  }
+
+  // bozza tra i reload (solo tappe/conteggi, senza nomi)
+  useEffect(() => {
+    if (!addresses.length) return;
+    const stops: { id: string; label: string; lat: number; lon: number; seats: number; wc: number }[] = [];
+    for (const dir of ['andata', 'ritorno'] as Direction[]) {
+      const bs = buildStops(dir);
+      for (const s of bs.stops) {
+        stops.push({ id: s.id, label: s.label, lat: s.lat, lon: s.lon, seats: s.seats, wc: s.wc });
+      }
+    }
+    if (stops.length) saveDraft({ regionId, direction, stops, school, vehicles, params });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addresses, coordsByKey, regionId, school, vehicles, params, direction]);
+
+  // ---- stampa / export ----
+  function buildPrint(): Scenario {
+    return currentScenario();
+  }
+
+  function captureMapImage(): string | null {
+    try {
+      const m = mapRef.current;
+      if (!m) return null;
+      return m.getCanvas().toDataURL('image/png');
+    } catch {
+      return null;
+    }
+  }
+
+  async function openPrint() {
+    // aspetta che la mappa abbia finito di caricare i tile (max 2 s) per avere lo screenshot
+    const m = mapRef.current;
+    if (m && !m.loaded()) {
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, 2000);
+        m.once('idle', () => {
+          clearTimeout(t);
+          resolve();
+        });
+      });
+    }
+    setMapImage(captureMapImage());
+    setPrintPayload(buildPrint());
+    setTimeout(() => window.print(), 120);
+  }
+
+  function doExportExcel() {
+    exportExcel({ scenario: buildPrint(), results: dirResults, regionName: region?.nome || '' });
+    setNotice('Excel scaricato.');
+  }
+
+  const activeRes = dirResults[direction];
+  const stale = !!resultSignature && resultSignature !== makeSignature() && !computing;
+
+  const markers = useMemo<MapMarker[]>(() => {
+    if (step === 'results' && activeRes) {
+      const out: MapMarker[] = [];
+      for (const r of activeRes.sched.routes) {
+        for (const s of r.stops) {
+          out.push({ lon: s.lon, lat: s.lat, label: String(s.order), color: r.color, kind: 'stop', title: `${s.order}. ${s.label} (${fmtTime(s.arriveMin)})` });
+        }
+      }
+      out.push({ lon: school.lon, lat: school.lat, label: '🏫', color: '#14532d', kind: 'school', title: school.name });
+      for (const v of vehicles) {
+        if (!v.forward && !v.return) continue;
+        out.push({ lon: v.depot.lon, lat: v.depot.lat, label: 'P', color: '#334155', kind: 'depot', title: v.depot.label || `Rimessa ${v.name}` });
+      }
+      return out;
+    }
+    if (step === 'geocode' && selectedKey && coordsByKey[selectedKey]) {
+      return [];
+    }
+    return [];
+  }, [step, activeRes, school, vehicles, selectedKey, coordsByKey]);
+
+  const features = step === 'results' && activeRes ? activeRes.sched.geojson.features : [];
+
+  const pickPoint = useMemo(() => {
+    if (!pickTarget) return null;
+    if (pickTarget.kind === 'address') {
+      const g = geoMap[pickTarget.key];
+      if (g?.lat != null && g?.lon != null) return { lat: g.lat, lon: g.lon };
+      const e = addresses.find((a) => a.key === pickTarget.key);
+      void e;
+      return null;
+    }
+    if (pickTarget.kind === 'school') return { lat: school.lat, lon: school.lon };
+    const v = vehicles.find((x) => x.id === pickTarget.vehicleId);
+    return v ? { lat: v.depot.lat, lon: v.depot.lon } : null;
+  }, [pickTarget, geoMap, addresses, school, vehicles]);
+
+  const mapCenterPick = selectedKey && coordsByKey[selectedKey] ? coordsByKey[selectedKey] : null;
+
+  // ---- render ----
   return (
-    <div>
-      <h1>Percorso Scuolabus</h1>
-      <div className="card">
-        <p>
-          App in costruzione. <span className="badge ok">{ready ? 'React attivo' : '...'}</span>
+    <div className="app">
+      <header className="app-head">
+        <h1>Percorso Scuolabus</h1>
+        <p className="muted">
+          Carichi, geocodifichi, calcoli e stampi. Tutto nel browser: i nomi restano qui.
         </p>
-      </div>
+        <nav className="steps" aria-label="Fasi di lavoro">
+          {STEPS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className={`step-btn${step === s.id ? ' active' : ''}`}
+              aria-current={step === s.id ? 'step' : undefined}
+              onClick={() => setStep(s.id)}
+            >
+              {s.label}
+            </button>
+          ))}
+          <button type="button" className="btn secondary small" onClick={() => setStep('import')}>
+            Nuovo file
+          </button>
+        </nav>
+      </header>
+
+      {error && (
+        <p className="badge err" role="alert">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p className="badge ok" role="status">
+          {notice}
+        </p>
+      )}
+
+      {/* ---------- STEP 1: IMPORT ---------- */}
+      {step === 'import' && (
+        <div>
+          <section className="card">
+            <h2>1. Carica il file</h2>
+            <div className="row">
+              <div className="field">
+                <label htmlFor="file-input">File Excel o CSV (.xlsx, .xls, .csv)</label>
+                <input
+                  id="file-input"
+                  type="file"
+                  accept=".xlsx,.xls,.csv,text/csv"
+                  onChange={(e) => onFile(e.target.files?.[0])}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="scenario-input">…oppure riapri uno scenario JSON</label>
+                <input id="scenario-input" type="file" accept=".json,application/json" onChange={(e) => loadScenarioFile(e.target.files?.[0])} />
+              </div>
+            </div>
+            {importError && <p className="badge err" role="alert">{importError}</p>}
+            <p className="small muted">
+              Nessun upload: il file viene letto direttamente dal browser. I nomi dei bambini non vengono salvati
+              in cache; la cache di geocoding contiene solo indirizzo normalizzato → coordinate.
+            </p>
+          </section>
+
+          {workbook && sheet && (
+            <>
+              <section className="card">
+                <h2>2. Foglio e colonne</h2>
+                <div className="row">
+                  {workbook.sheets.length > 1 && (
+                    <div className="field">
+                      <label htmlFor="sheet-select">Foglio</label>
+                      <select id="sheet-select" value={sheetIdx} onChange={(e) => selectSheet(Number(e.target.value))}>
+                        {workbook.sheets.map((s, i) => (
+                          <option key={s.name} value={i}>
+                            {s.name} ({s.rows.length} righe)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <div className="field">
+                    <label htmlFor="preset-select">Preset mappatura</label>
+                    <select
+                      id="preset-select"
+                      value=""
+                      onChange={(e) => {
+                        if (e.target.value) applyPreset(e.target.value);
+                      }}
+                    >
+                      <option value="">— scegli un preset —</option>
+                      {Object.keys(presets).map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="preset-name">Salva preset come</label>
+                    <div className="row" style={{ gap: 4 }}>
+                      <input id="preset-name" value={presetName} onChange={(e) => setPresetName(e.target.value)} placeholder="Es. Comune 2026" />
+                      <button type="button" className="btn secondary small" onClick={savePreset} disabled={!presetName.trim()}>
+                        Salva
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mapping-grid">
+                  {FIELDS.map((f) => (
+                    <div className="field" key={f.key}>
+                      <label htmlFor={`map-${f.key}`}>
+                        {f.label}
+                        {f.hint ? <span className="muted small"> ({f.hint})</span> : null}
+                      </label>
+                      <select
+                        id={`map-${f.key}`}
+                        value={mapping[f.key] == null ? '' : String(mapping[f.key])}
+                        onChange={(e) => {
+                          const v = e.target.value === '' ? null : Number(e.target.value);
+                          setMapping((m) => ({ ...m, [f.key]: v }));
+                          setGeoMap({});
+                        }}
+                      >
+                        <option value="">— non usata —</option>
+                        {sheet.headers.map((h, i) => (
+                          <option key={i} value={i}>
+                            {String.fromCharCode(65 + (i % 26))} · {h}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ))}
+                </div>
+
+                <h3>Anteprima (prime 20 righe)</h3>
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        {FIELDS.map((f) => (
+                          <th key={f.key}>{f.label}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {previewRows(sheet, mapping).map((row, i) => (
+                        <tr key={i}>
+                          {row.map((cell, j) => (
+                            <td key={j}>{cell}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="card">
+                <h2>3. Controllo righe</h2>
+                <p>
+                  <span className="badge ok">{valid.length} bambini validi</span>{' '}
+                  <span className={`badge ${invalid.length ? 'warn' : 'ok'}`}>{invalid.length} righe da sistemare</span>
+                </p>
+                {invalid.length > 0 && (
+                  <div className="table-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Riga</th>
+                          <th>Nome</th>
+                          <th>Via</th>
+                          <th>Problema</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {invalid.slice(0, 50).map((c) => (
+                          <tr key={c.id}>
+                            <td>{c.sourceRow}</td>
+                            <td>{c.nome || '—'}</td>
+                            <td>
+                              {c.via} {c.civico}
+                            </td>
+                            <td>{c.errors.join('; ')}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <div className="row" style={{ marginTop: 10 }}>
+                  <button type="button" className="btn" disabled={!valid.length} onClick={() => setStep('geocode')}>
+                    Avanti: indirizzi →
+                  </button>
+                  <span className="small muted">
+                    {addresses.length} indirizzi unici ({addresses.filter((a) => a.andata).length} andata,{' '}
+                    {addresses.filter((a) => a.ritorno).length} ritorno)
+                  </span>
+                </div>
+              </section>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ---------- STEP 2: GEOCODING ---------- */}
+      {step === 'geocode' && (
+        <div>
+          <section className="card">
+            <h2>2. Area dati e geocoding</h2>
+            <div className="row">
+              <div className="field">
+                <label htmlFor="region-select">Area (indice civici + mappa)</label>
+                <select
+                  id="region-select"
+                  value={regionId}
+                  onChange={(e) => {
+                    setRegionId(e.target.value);
+                    setGeoMap({});
+                    setDirResults({});
+                    setResultSignature('');
+                  }}
+                >
+                  {regions.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.nome} — {r.civici} civici, {Math.round(r.quotaVia * 100)}% con via ({r.build})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <span className={`badge ${resolvedCount === addresses.length ? 'ok' : 'warn'}`} role="status">
+                  {resolvedCount}/{addresses.length} indirizzi pronti
+                </span>
+              </div>
+            </div>
+            {geoBusy && (
+              <p role="status" className="small">
+                Geocodifica in corso… {progress ? `${progress.done}/${progress.total}` : ''}
+              </p>
+            )}
+            {geoError && <p className="badge err" role="alert">{geoError}</p>}
+            {region && (
+              <p className="small muted">
+                Soglie: ≥ 0.85 trovato · 0.55–0.85 da confermare · sotto 0.55 non trovato. Nessun match sotto 0.85
+                viene accettato da solo: conferma o correggi (anche cliccando sulla mappa).
+              </p>
+            )}
+          </section>
+
+          <div className="geo-layout">
+            <section className="card">
+              <h3>Indirizzi da geocodificare</h3>
+              {!addresses.length && <p className="muted">Importa prima un file con almeno un indirizzo.</p>}
+              <ul className="addr-list">
+                {addresses.map((a) => {
+                  const g = geoMap[a.key];
+                  const resolved = g?.lat != null && g?.lon != null;
+                  const badgeCls = resolved ? 'ok' : g?.status === 'dubbio' ? 'warn' : g ? 'err' : '';
+                  const badgeText = !g
+                    ? 'in coda'
+                    : resolved
+                      ? g.status === 'manuale'
+                        ? 'segnato sulla mappa'
+                        : g.status === 'confermato'
+                          ? 'confermato'
+                          : `trovato ${g.conf.toFixed(2)}`
+                      : g.status === 'dubbio'
+                        ? `da confermare ${g.conf.toFixed(2)}`
+                        : 'non trovato';
+                  return (
+                    <li key={a.key} className={`addr-item${selectedKey === a.key ? ' selected' : ''}`}>
+                      <div className="addr-head">
+                        <button type="button" className="addr-title" onClick={() => setSelectedKey(a.key)}>
+                          {titleCase(a.via)} {a.civico}, {titleCase(a.comune)}
+                        </button>
+                        <span className="small muted">
+                          {a.andata > 0 && `${a.andata} andata `}
+                          {a.ritorno > 0 && `${a.ritorno} ritorno`}
+                        </span>
+                        <span className={`badge ${badgeCls}`}>{badgeText}</span>
+                      </div>
+                      {g?.best && !['manuale'].includes(g.status) && (
+                        <div className="small">
+                          match: {g.best.street} {g.best.num}, {g.best.city} · {g.best.lat.toFixed(5)},{' '}
+                          {g.best.lon.toFixed(5)}
+                        </div>
+                      )}
+                      {!resolved && g && (
+                        <div className="addr-actions">
+                          {g.candidates.length > 0 && (
+                            <div className="row" style={{ gap: 4 }}>
+                              {g.candidates.slice(0, 4).map((c) => (
+                                <button
+                                  key={`${c.id}-${c.lat}`}
+                                  type="button"
+                                  className="btn secondary small"
+                                  onClick={() => acceptCandidate(a.key, c)}
+                                >
+                                  Usa {c.street} {c.num}, {c.city} ({c.conf.toFixed(2)})
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          <div className="row" style={{ gap: 4 }}>
+                            <label className="sr-only" htmlFor={`edit-${a.key}`}>
+                              Correggi indirizzo
+                            </label>
+                            <input
+                              id={`edit-${a.key}`}
+                              value={editQueries[a.key] ?? `${a.via} ${a.civico}`}
+                              onChange={(e) => setEditQueries((q) => ({ ...q, [a.key]: e.target.value }))}
+                              placeholder="Via e civico"
+                            />
+                            <button type="button" className="btn secondary small" onClick={() => searchEdited(a.key)}>
+                              Cerca
+                            </button>
+                            <button
+                              type="button"
+                              className="btn secondary small"
+                              onClick={() => {
+                                setSelectedKey(a.key);
+                                setPickTarget({ kind: 'address', key: a.key });
+                              }}
+                            >
+                              Segna sulla mappa
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      {resolved && !g?.status.startsWith('found') && g?.status !== 'confermato' && (
+                        <div className="small muted">
+                          posizione {g!.lat!.toFixed(5)}, {g!.lon!.toFixed(5)}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="row" style={{ marginTop: 10 }}>
+                <button type="button" className="btn" disabled={!resolvedCount} onClick={() => setStep('config')}>
+                  Avanti: scuola e mezzi →
+                </button>
+                <button
+                  type="button"
+                  className="btn secondary small"
+                  onClick={() => {
+                    clearGeocache();
+                    setGeoMap({});
+                    setNotice('Cache geocoding svuotata.');
+                  }}
+                >
+                  Svuota cache correzioni
+                </button>
+                <span className="small muted">{pendingAddresses.length} ancora da risolvere</span>
+              </div>
+            </section>
+
+            <section className="card map-card">
+              <h3>Mappa</h3>
+              {pickTarget?.kind === 'address' && (
+                <p className="small badge warn">Clicca sulla mappa per posizionare «{pickTarget.key}»</p>
+              )}
+              {region ? (
+                <MapView
+                  mapUrl={dataUrl(region.map)}
+                  bbox={region.bbox}
+                  minzoom={region.minzoom}
+                  maxzoom={region.maxzoom}
+                  pickMode={!!pickTarget}
+                  pickPoint={pickPoint || mapCenterPick}
+                  onPick={onMapPick}
+                  onReady={(m) => (mapRef.current = m)}
+                  height={420}
+                  ariaLabel="Mappa per correggere gli indirizzi"
+                />
+              ) : (
+                <p className="muted">Caricamento aree…</p>
+              )}
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- STEP 3: CONFIG ---------- */}
+      {step === 'config' && (
+        <div>
+          <section className="card">
+            <h2>3. Scuola</h2>
+            <div className="row">
+              <div className="field">
+                <label htmlFor="school-name">Nome scuola</label>
+                <input id="school-name" value={school.name} onChange={(e) => setSchool((s) => ({ ...s, name: e.target.value }))} />
+              </div>
+              <div className="field">
+                <label htmlFor="school-lat">Latitudine</label>
+                <input
+                  id="school-lat"
+                  type="number"
+                  step="0.00001"
+                  value={school.lat}
+                  onChange={(e) => setSchool((s) => ({ ...s, lat: Number(e.target.value) }))}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="school-lon">Longitudine</label>
+                <input
+                  id="school-lon"
+                  type="number"
+                  step="0.00001"
+                  value={school.lon}
+                  onChange={(e) => setSchool((s) => ({ ...s, lon: Number(e.target.value) }))}
+                />
+              </div>
+              <button
+                type="button"
+                className="btn secondary small"
+                onClick={() => setPickTarget({ kind: 'school' })}
+              >
+                Scegli sulla mappa
+              </button>
+            </div>
+          </section>
+
+          <section className="card">
+            <h2>Veicoli</h2>
+            {vehicles.map((v, vi) => (
+              <div className="vehicle-card" key={v.id}>
+                <div className="row">
+                  <div className="field">
+                    <label htmlFor={`v-name-${vi}`}>Nome</label>
+                    <input
+                      id={`v-name-${vi}`}
+                      value={v.name}
+                      onChange={(e) =>
+                        setVehicles((vs) => vs.map((x) => (x.id === v.id ? { ...x, name: e.target.value } : x)))
+                      }
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`v-seats-${vi}`}>Posti</label>
+                    <input
+                      id={`v-seats-${vi}`}
+                      type="number"
+                      min={0}
+                      max={120}
+                      value={v.seats}
+                      onChange={(e) =>
+                        setVehicles((vs) => vs.map((x) => (x.id === v.id ? { ...x, seats: Math.max(0, Number(e.target.value)) } : x)))
+                      }
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`v-wc-${vi}`}>Posti carrozzina</label>
+                    <input
+                      id={`v-wc-${vi}`}
+                      type="number"
+                      min={0}
+                      max={10}
+                      value={v.wc}
+                      onChange={(e) =>
+                        setVehicles((vs) => vs.map((x) => (x.id === v.id ? { ...x, wc: Math.max(0, Number(e.target.value)) } : x)))
+                      }
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`v-color-${vi}`}>Colore</label>
+                    <input
+                      id={`v-color-${vi}`}
+                      type="color"
+                      value={v.color}
+                      onChange={(e) =>
+                        setVehicles((vs) => vs.map((x) => (x.id === v.id ? { ...x, color: e.target.value } : x)))
+                      }
+                    />
+                  </div>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={v.acc}
+                      onChange={(e) =>
+                        setVehicles((vs) => vs.map((x) => (x.id === v.id ? { ...x, acc: e.target.checked } : x)))
+                      }
+                    />{' '}
+                    Accompagnatore (−1 posto)
+                  </label>
+                </div>
+                <div className="row">
+                  <div className="field">
+                    <label htmlFor={`v-depot-lat-${vi}`}>Rimessa lat</label>
+                    <input
+                      id={`v-depot-lat-${vi}`}
+                      type="number"
+                      step="0.00001"
+                      value={v.depot.lat}
+                      onChange={(e) =>
+                        setVehicles((vs) =>
+                          vs.map((x) => (x.id === v.id ? { ...x, depot: { ...x.depot, lat: Number(e.target.value) } } : x)),
+                        )
+                      }
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`v-depot-lon-${vi}`}>Rimessa lon</label>
+                    <input
+                      id={`v-depot-lon-${vi}`}
+                      type="number"
+                      step="0.00001"
+                      value={v.depot.lon}
+                      onChange={(e) =>
+                        setVehicles((vs) =>
+                          vs.map((x) => (x.id === v.id ? { ...x, depot: { ...x.depot, lon: Number(e.target.value) } } : x)),
+                        )
+                      }
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn secondary small"
+                    onClick={() => setPickTarget({ kind: 'depot', vehicleId: v.id })}
+                  >
+                    Rimessa sulla mappa
+                  </button>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={v.forward}
+                      onChange={(e) =>
+                        setVehicles((vs) => vs.map((x) => (x.id === v.id ? { ...x, forward: e.target.checked } : x)))
+                      }
+                    />{' '}
+                    Disponibile andata
+                  </label>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={v.return}
+                      onChange={(e) =>
+                        setVehicles((vs) => vs.map((x) => (x.id === v.id ? { ...x, return: e.target.checked } : x)))
+                      }
+                    />{' '}
+                    Disponibile ritorno
+                  </label>
+                  <button
+                    type="button"
+                    className="btn danger small"
+                    onClick={() => setVehicles((vs) => vs.filter((x) => x.id !== v.id))}
+                    disabled={vehicles.length <= 1}
+                  >
+                    Rimuovi
+                  </button>
+                </div>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="btn secondary small"
+              onClick={() =>
+                setVehicles((vs) => [
+                  ...vs,
+                  {
+                    id: `v${Date.now().toString(36)}`,
+                    name: `Scuolabus ${vs.length + 1}`,
+                    seats: 30,
+                    wc: 0,
+                    acc: false,
+                    depot: { lat: school.lat, lon: school.lon, label: 'Rimessa' },
+                    color: VEHICLE_COLORS[vs.length % VEHICLE_COLORS.length],
+                    forward: true,
+                    return: true,
+                    returnToDepot: true,
+                  },
+                ])
+              }
+            >
+              + Aggiungi veicolo
+            </button>
+          </section>
+
+          <section className="card">
+            <h2>Orari, vincoli e obiettivo</h2>
+            <div className="params-grid">
+              <div className="field">
+                <label htmlFor="p-arriveby">Ingresso a scuola (andata)</label>
+                <input
+                  id="p-arriveby"
+                  type="time"
+                  value={fmtTime(params.arriveByMin)}
+                  onChange={(e) => {
+                    const v = parseTime(e.target.value);
+                    if (v != null) setParams((p) => ({ ...p, arriveByMin: v }));
+                  }}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="p-firstpickup">Prima salita consentita</label>
+                <input
+                  id="p-firstpickup"
+                  type="time"
+                  value={params.firstPickupMin != null ? fmtTime(params.firstPickupMin) : ''}
+                  onChange={(e) => {
+                    const v = parseTime(e.target.value);
+                    setParams((p) => ({ ...p, firstPickupMin: v }));
+                  }}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="p-slo">Partenza rimessa da</label>
+                <input
+                  id="p-slo"
+                  type="time"
+                  value={fmtTime(params.sLoMin)}
+                  onChange={(e) => {
+                    const v = parseTime(e.target.value);
+                    if (v != null) setParams((p) => ({ ...p, sLoMin: v }));
+                  }}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="p-shi">Partenza rimessa entro</label>
+                <input
+                  id="p-shi"
+                  type="time"
+                  value={fmtTime(params.sHiMin)}
+                  onChange={(e) => {
+                    const v = parseTime(e.target.value);
+                    if (v != null) setParams((p) => ({ ...p, sHiMin: v }));
+                  }}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="p-leaveat">Uscita da scuola (ritorno)</label>
+                <input
+                  id="p-leaveat"
+                  type="time"
+                  value={fmtTime(params.leaveAtMin)}
+                  onChange={(e) => {
+                    const v = parseTime(e.target.value);
+                    if (v != null) setParams((p) => ({ ...p, leaveAtMin: v }));
+                  }}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="p-service">Sosta per tappa (s)</label>
+                <input
+                  id="p-service"
+                  type="number"
+                  min={0}
+                  value={params.service}
+                  onChange={(e) => setParams((p) => ({ ...p, service: Math.max(0, Number(e.target.value)) }))}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="p-servicekid">Sosta per bambino (s)</label>
+                <input
+                  id="p-servicekid"
+                  type="number"
+                  min={0}
+                  value={params.servicePerKid}
+                  onChange={(e) => setParams((p) => ({ ...p, servicePerKid: Math.max(0, Number(e.target.value)) }))}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="p-coef">Coefficiente tempi</label>
+                <input
+                  id="p-coef"
+                  type="number"
+                  step="0.01"
+                  min={1}
+                  max={2}
+                  value={params.coef}
+                  onChange={(e) => setParams((p) => ({ ...p, coef: Math.max(1, Number(e.target.value) || 1.15) }))}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="p-maxride">Max tempo a bordo (min, vuoto = senza limite)</label>
+                <input
+                  id="p-maxride"
+                  type="number"
+                  min={1}
+                  value={params.maxRide ?? ''}
+                  onChange={(e) =>
+                    setParams((p) => ({ ...p, maxRide: e.target.value === '' ? null : Math.max(1, Number(e.target.value)) }))
+                  }
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="p-objective">Obiettivo (a parità di veicoli)</label>
+                <select
+                  id="p-objective"
+                  value={params.objective}
+                  onChange={(e) => setParams((p) => ({ ...p, objective: e.target.value === 'time' ? 'time' : 'dist' }))}
+                >
+                  <option value="dist">Minimizza km</option>
+                  <option value="time">Minimizza tempo</option>
+                </select>
+              </div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={params.returnDepot}
+                  onChange={(e) => setParams((p) => ({ ...p, returnDepot: e.target.checked }))}
+                />{' '}
+                Ritorno in rimessa a fine giro
+              </label>
+            </div>
+            <div className="row" style={{ marginTop: 10 }}>
+              <button type="button" className="btn" onClick={runSolve} disabled={computing}>
+                Calcola percorsi
+              </button>
+              <button type="button" className="btn secondary" onClick={() => setStep('geocode')}>
+                ← Indietro
+              </button>
+              <span className="small muted">
+                Le tappe senza coordinate vengono elencate tra i non serviti; il calcolo non si blocca.
+              </span>
+            </div>
+          </section>
+
+          {region && (
+            <section className="card map-card">
+              <h3>Mappa (scuola e rimesse)</h3>
+              {pickTarget && (
+                <p className="small badge warn">
+                  Clicca sulla mappa per:{' '}
+                  {pickTarget.kind === 'school' ? 'scuola' : pickTarget.kind === 'depot' ? 'rimessa' : 'indirizzo'}
+                </p>
+              )}
+              <MapView
+                mapUrl={dataUrl(region.map)}
+                bbox={region.bbox}
+                minzoom={region.minzoom}
+                maxzoom={region.maxzoom}
+                pickMode={!!pickTarget}
+                pickPoint={pickPoint}
+                onPick={onMapPick}
+                markers={[
+                  { lon: school.lon, lat: school.lat, label: '🏫', color: '#14532d', kind: 'school', title: school.name },
+                  ...vehicles.map((v) => ({
+                    lon: v.depot.lon,
+                    lat: v.depot.lat,
+                    label: 'P',
+                    color: '#334155',
+                    kind: 'depot' as const,
+                    title: v.depot.label || v.name,
+                  })),
+                ]}
+                onReady={(m) => (mapRef.current = m)}
+                height={320}
+                ariaLabel="Mappa per scegliere scuola e rimesse"
+              />
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* ---------- STEP 4: RISULTATI ---------- */}
+      {step === 'results' && (
+        <div ref={resultsRef}>
+          <section className="card">
+            <h2>Percorsi calcolati</h2>
+            {computing && (
+              <div className="progress-box" role="status" aria-live="polite">
+                <p>{progress?.label || 'Calcolo in corso…'}</p>
+                <progress value={progress?.done ?? 0} max={progress?.total || 1} />
+                <span className="small muted">
+                  {progress ? `${progress.done}/${progress.total}` : ''}
+                </span>
+                <button type="button" className="btn danger small" onClick={cancelCalc}>
+                  Annulla
+                </button>
+              </div>
+            )}
+            {!computing && !activeRes && (
+              <p className="muted">
+                Nessun risultato ancora. Vai a <button type="button" className="btn secondary small" onClick={() => setStep('config')}>Scuola e mezzi</button> e premi «Calcola percorsi».
+              </p>
+            )}
+            {!computing && activeRes && (
+              <>
+                <div className="row">
+                  <div>
+                    <button
+                      type="button"
+                      className={`btn${direction === 'andata' ? '' : ' secondary'}`}
+                      onClick={() => setDirection('andata')}
+                    >
+                      Andata
+                    </button>{' '}
+                    <button
+                      type="button"
+                      className={`btn${direction === 'ritorno' ? '' : ' secondary'}`}
+                      onClick={() => setDirection('ritorno')}
+                    >
+                      Ritorno
+                    </button>
+                  </div>
+                  <div className="small muted">
+                    {direction === 'andata' ? 'Rimessa → tappe → scuola' : 'Scuola → tappe → fine'}
+                    {' · '}
+                    calcolo in {activeRes.result.ms} ms
+                  </div>
+                </div>
+                {stale && (
+                  <p className="badge warn" role="status">
+                    Configurazione modificata dopo il calcolo: premi «Ricalcola».
+                  </p>
+                )}
+                <p>
+                  <strong>{activeRes.sched.vehiclesUsed}</strong> veicoli usati ·{' '}
+                  {fmtKm(activeRes.sched.distM)} totali · {fmtDur(activeRes.sched.durationSec)} di servizio ·{' '}
+                  {activeRes.sched.unserved.reduce((n, u) => n + u.kids.length, 0)} bambini non serviti
+                </p>
+                <div className="row">
+                  <button type="button" className="btn secondary small" onClick={runSolve} disabled={computing}>
+                    Ricalcola
+                  </button>
+                  <button type="button" className="btn secondary small" onClick={openPrint}>
+                    Stampa foglio di marcia
+                  </button>
+                  <button type="button" className="btn secondary small" onClick={doExportExcel}>
+                    Esporta Excel
+                  </button>
+                  <button type="button" className="btn secondary small" onClick={saveScenarioFile}>
+                    Salva scenario JSON
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+
+          {activeRes && (
+            <>
+              {activeRes.sched.unserved.length > 0 && (
+                <section className="card">
+                  <h3>Non serviti ({activeRes.sched.unserved.length} tappe)</h3>
+                  <div className="table-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Tappa</th>
+                          <th>Bambini</th>
+                          <th>Motivo</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activeRes.sched.unserved.map((u, i) => (
+                          <tr key={`${u.stop}-${i}`}>
+                            <td>{u.label}</td>
+                            <td>{u.kids.map((k) => k.nome).join(', ') || '—'}</td>
+                            <td>
+                              <span className="badge err">{REASON_LABEL[u.reason]}</span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+
+              <section className="card">
+                <h3>Veicoli — {direction}</h3>
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Veicolo</th>
+                        <th>Tappe</th>
+                        <th>Km</th>
+                        <th>Durata</th>
+                        <th>Posti</th>
+                        <th>Carrozzine</th>
+                        <th>Partenza</th>
+                        <th>Arrivo</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activeRes.sched.routes.map((r) => (
+                        <tr key={r.vehicleId}>
+                          <td>
+                            <span className="color-dot" style={{ background: r.color }} /> {r.vehicleName}
+                          </td>
+                          <td>{r.stops.length}</td>
+                          <td>{fmtKm(r.distM)}</td>
+                          <td>{fmtDur(r.durationSec)}</td>
+                          <td>
+                            {r.seats}/{r.seatsCap}
+                          </td>
+                          <td>
+                            {r.wc}/{r.wcCap}
+                          </td>
+                          <td>{fmtTime(r.startMin)}</td>
+                          <td>{fmtTime(r.endMin)}</td>
+                        </tr>
+                      ))}
+                      {activeRes.sched.routes.length === 0 && (
+                        <tr>
+                          <td colSpan={8}>Nessun percorso per questa direzione.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              {activeRes.sched.routes.map((r) => (
+                <section className="card" key={`route-${r.vehicleId}`}>
+                  <h3>
+                    <span className="color-dot" style={{ background: r.color }} /> {r.vehicleName} —{' '}
+                    {r.stops.length} tappe
+                  </h3>
+                  <div className="table-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>#</th>
+                          <th>Orario</th>
+                          <th>Tappa</th>
+                          <th>Tratto</th>
+                          <th>Bambini</th>
+                          <th>A bordo</th>
+                          <th>Sposta / blocca</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {r.stops.map((s) => {
+                          const stopId = activeRes.prepared.stops[s.stop]?.id || '';
+                          const lockedTo = locks[direction][stopId];
+                          return (
+                            <tr key={s.stop}>
+                              <td>{s.order}</td>
+                              <td>{fmtTime(s.arriveMin)}</td>
+                              <td>{s.label}</td>
+                              <td>
+                                {fmtKm(s.legDistM)} · {fmtDur(s.legTimeSec)}
+                              </td>
+                              <td>
+                                {s.kids.map((k) => `${k.nome}${k.wc ? ' ♿' : ''}`).join(', ')}
+                              </td>
+                              <td>{fmtDur(s.rideSec)}</td>
+                              <td>
+                                <label className="sr-only" htmlFor={`move-${direction}-${s.stop}`}>
+                                  Sposta tappa su veicolo
+                                </label>
+                                <select
+                                  id={`move-${direction}-${s.stop}`}
+                                  value={r.vehicleId}
+                                  onChange={(e) => moveStop(direction, s.stop, e.target.value)}
+                                >
+                                  {activeRes.prepared.vehicles.map((v) => (
+                                    <option key={v.id} value={v.id}>
+                                      {v.name}
+                                    </option>
+                                  ))}
+                                </select>{' '}
+                                <label className="check small">
+                                  <input
+                                    type="checkbox"
+                                    checked={!!lockedTo}
+                                    onChange={() => toggleLock(direction, stopId, r.vehicleId)}
+                                  />{' '}
+                                  bloccata
+                                </label>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              ))}
+
+              {region && (
+                <section className="card map-card">
+                  <h3>Mappa — {direction}</h3>
+                  <MapView
+                    mapUrl={dataUrl(region.map)}
+                    bbox={region.bbox}
+                    minzoom={region.minzoom}
+                    maxzoom={region.maxzoom}
+                    features={features}
+                    markers={markers}
+                    fitToContent
+                    onReady={(m) => (mapRef.current = m)}
+                    height={520}
+                    ariaLabel={`Mappa dei percorsi ${direction}`}
+                  />
+                  <p className="small muted">
+                    © OpenStreetMap contributors · Protomaps — percorsi ottimizzati con euristica (veicoli minimi,
+                    poi {params.objective === 'dist' ? 'km' : 'tempo'}).
+                  </p>
+                </section>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {printPayload && (
+        <PrintSheet
+          scenario={printPayload}
+          results={dirResults}
+          regionName={region?.nome || ''}
+          mapImage={mapImage}
+        />
+      )}
     </div>
   );
 }

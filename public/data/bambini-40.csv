@@ -1,0 +1,41 @@
+nome;via;civico;cap;comune;usa_andata;usa_ritorno;via_ritorno;civico_ritorno;wc
+Alessandro Rossi;Corso 53 Fanteria;10;00000;Biella;sì;sì;;;no
+Beatrice Bianchi;Corso Alcide De Gasperi;42;00000;Biella;sì;sì;;;no
+Carlo Verdi;Corso Europa;1;00000;Biella;sì;sì;;;no
+Dalia Neri;Corso Guido Alberto Rivetti;13a;00000;Biella;sì;sì;;;no
+Elena Gialli;Corso Lago Maggiore;10a;00000;Biella;sì;sì;;;sì
+Fabio Blu;Corso Novellino Casalvolone;11;00000;Biella;sì;sì;;;no
+Giulia Viola;Corso Risorgimento;10;00000;Biella;sì;sì;;;no
+Henry Marroni;Corso San Maurizio;116;00000;Biella;sì;sì;;;no
+Ilaria Rosa;Costa Del Piazzo;1;00000;Biella;sì;sì;;;no
+Jacopo Grigi;Costa Del Vernato;1;00000;Biella;sì;no;;;no
+Karim Azzurri;Costa Delle Noci;1;00000;Biella;sì;sì;;;no
+Lucia Arancio;Costa Di Riva;1;00000;Biella;sì;sì;;;no
+Marco Viola;Costa San Sebastiano;1;00000;Biella;sì;sì;Corso Novellino Casalvolone;11;no
+Nadia Celeste;Ferrovia Biella Novara;10;00000;Biella;sì;sì;;;no
+Omar Beige;Ferrovia Santhia Biella;8d;00000;Biella;sì;sì;;;no
+Paola Corallo;Funicolare Biella Piano Biella Piazzo;7d;00000;Biella;sì;sì;;;no
+Quirino Indaco;Largo Carabinieri D Italia;98bis;00000;Biella;sì;sì;;;no
+Rita Argento;Largo Delfo Coda;4;00000;Biella;sì;sì;;;no
+Sami Ottone;Piazza Adua;1;00000;Biella;sì;sì;;;no
+Teresa Lilla;Piazza Alessandro Lamarmora;4;00000;Biella;sì;sì;;;no
+Umberto Ciano;Piazza Annibale Battiani;3;00000;Biella;sì;sì;;;no
+Vera Magenta;Piazza Eugenio Curiel;10;00000;Biella;sì;sì;;;no
+Walter Bronzo;Piazza Gaudenzio Sella;1a;00000;Biella;sì;sì;;;no
+Xenia Perla;Piazza Giovan Battista Cossato;11;00000;Biella;sì;sì;;;no
+Yuri Avorio;Piazza Guadenzio Sella;1;00000;Biella;sì;sì;;;no
+Zoe Ambra;Piazza Martiri Della Liberta;1;00000;Biella;sì;sì;Corso Novellino Casalvolone;11;no
+Alice Ferro;Piazza Molise;1;00000;Biella;sì;sì;;;no
+Bruno Rame;Piazza Paolo Borsellino;1a;00000;Biella;sì;sì;;;no
+Chiara Zinco;Piazza Primo Maggio;1;00000;Biella;sì;sì;;;no
+Dario Piombo;Piazza San Biagio;23;00000;Biella;sì;sì;;;no
+Emma Stagno;Piazza San Giovanni Bosco;1;00000;Biella;sì;sì;;;no
+Franco Oro;Piazza San Paolo;10;00000;Biella;sì;sì;;;no
+Gaia Nichel;Piazza Santa Marta;1;00000;Biella;sì;sì;;;no
+Hugo Cromo;Piazza Vittorio Veneto;10;00000;Biella;sì;sì;;;no
+Iris Cobalto;Piazzale Amedeo Di Savoia;6a;00000;Biella;sì;sì;;;no
+Lino Rame;Regione San Gerolamo;1;00000;Biella;sì;sì;;;no
+Marta Ottone;Salita Dei Cappuccini;1;00000;Biella;sì;sì;;;no
+Nino Zolfo;Salita Di Riva;1;00000;Biella;sì;sì;;;no
+Olga Sodio;Strada Ai Prati;1;00000;Biella;sì;sì;;;no
+Pietro Potassio;Strada Al Lanificio;1;00000;Biella;sì;sì;;;no

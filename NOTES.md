@@ -73,7 +73,7 @@ decisioni prese dove la specifica era ambigua.
 - Il fixture dei test geocoder (`src/core/__tests__/fixtures/addr-test.sqlite`, 32 KB) è finto e committato
   così `npm test` passa anche senza dataset.
 
-## Fase 3 · Solver
+## Fase 3 · Solver (commit separato)
 
 **Cosa funziona**
 - `src/core/solver.ts`: `evalRoute`/`simulateRoute`, `bestInsert`, `solve`, `ctxFromInput`; partenza tutta in ritardo
@@ -98,3 +98,43 @@ decisioni prese dove la specifica era ambigua.
 - Il costo del giro include il tratto di rientro in rimessa solo al ritorno se `returnDepot`; in andata sempre
   rimessa → … → scuola.
 - `Ctx` del solver usa `params` e matrice con tempi già × coef; cambiare `coef` richiede nuove matrici.
+
+## Fase 4 · Import + flusso completo + mappa
+
+**Cosa funziona**
+- `importer.ts`: SheetJS (`cellDates`, `raw:false`), CSV UTF-8 con `;`, scelta foglio, anteprima 20 righe, 12 campi
+  mappabili con auto-riconoscimento e preset salvabili, split civico (`12/A`, `12 bis`, `12-14`, `12/14A`), validazione
+  in italiano (riga vuota saltata, nome/via mancanti, andata+ritorno falsi, ritorno con fallback all'andata).
+- `storage.ts`: config (area, veicoli, scuola, parametri, mappatura), preset, bozza senza nomi, cache geocoding
+  `indirizzo normalizzato → [lat,lon]`.
+- `App.tsx`: 4 fasi (Importa → Indirizzi → Scuola e mezzi → Percorsi); geocoding automatico con cache/ conferma
+  candidati / modifica testo / clic sulla mappa; veicoli e scuola modificabili (anche da mappa); calcolo in Web Worker
+  con barra di avanzamento e pulsante Annulla; risultati per direzione (tabella veicoli, tabella tappe, non serviti),
+  sposta tappa su altro veicolo + blocco + ricalcolo istantaneo dalla matrice in cache.
+- `MapView.tsx`: MapLibre 6 + PMTiles (protocollo pmtiles adattato ad ArrayBuffer), stile basemap locale (earth,
+  landuse, water, buildings, roads), percorsi colorati, tappe numerate, scuola e rimesse, `preserveDrawingBuffer` per
+  lo screenshot di stampa.
+- Demo `public/data/bambini-40.csv` (40 nomi finti, indirizzi reali di Biella, 1 carrozzina, 1 senza ritorno, 2 con
+  via di ritorno diversa).
+
+**Verificato davvero (Playwright headless su `astro preview`, build produzione)**
+- CSV 40 bambini → 40 validi → 40/40 indirizzi geocodificati (match esatti) → calcolo: **2 veicoli, 27,6 km, 0 non
+  serviti**; 43 marker, 4 fogli di marcia nel portale di stampa; nessuna richiesta esterna, nessun errore console.
+- Spostamento tappa: lock scritto in `locks.andata` e risultato ricalcolato; scenario JSON salvato e ricaricato dopo
+  reload → stessi 40 bambini, ricalcolo ok (25,9 km con blocco).
+- `localStorage` dopo geocoding: solo `scuolabus.config`, `scuolabus.bozza`, `scuolabus.geocache`; la cache contiene
+  solo chiavi indirizzo normalizzato e coppie `[lat,lon]`.
+
+**Decisioni / insidie verificate**
+- **MapLibre 6.23.1** non ha più export default: si importa `{ Map, Marker, NavigationControl, addProtocol,
+  setWorkerUrl }`; le opzioni WebGL stanno in `canvasContextAttributes: { preserveDrawingBuffer: true }`; il worker
+  va copiato in `public/maplibre-gl-worker.mjs` (`npm run vendor`, richiamato da dev/build) e registrato con
+  `setWorkerUrl` (altrimenti errori "Worker failed to load").
+- Il protocollo `pmtiles` va adattato: MapLibre 6 vuole `ArrayBuffer` e una Promise; `protocol.tile(params, abort)`
+  restituisce Uint8Array.
+- Il source PMTiles usa `tiles: ['pmtiles://…/{z}/{x}/{y}']` + `minzoom/maxzoom` dal manifest (con `url` TileJSON il
+  source restava vuoto); il pmtiles ora è estratto **z0–15** (23,7 MB) così la vista d'insieme sotto z10 ha tile.
+- La bbox del grafo è quella delle tappe (+3 km nel worker), non quella dell'area: prima il worker leggeva 2303
+  tile z15 per 40 tappe.
+- I 40 indirizzi demo includono 1 carrozzina: il veicolo 2 di default non ha posti wc; con 2 carrozzine il secondo
+  bambino finisce tra i non serviti per capacità (comportamento voluto e verificato in fase 3).
