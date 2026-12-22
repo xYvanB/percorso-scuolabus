@@ -43,9 +43,10 @@ Cosa fa, in ordine:
    `addr(id INTEGER PRIMARY KEY, street_norm, num, cap, city, lat, lon)` + `addr_fts` FTS5
    (`content='addr'`, `content_rowid='id'`) con trigger `addr_ai/ad/au`, indici su `(street_norm,num)` e `city`,
    `ANALYZE; VACUUM;`;
-8. aggiorna `public/data/regions.json` con `{ id, nome, bbox, addr, map, build, civici, quotaVia }`.
+8. scrive anche `addr-<id>.sqlite.gz` (gzip -9: 8,1 MB → 2,6 MB) e `regions.json` con `{ id, nome, bbox, addr, map, minzoom, maxzoom, build, civici, quotaVia }`;
+   `addr` punta al `.gz` (il browser lo decomprime con `DecompressionStream`, saltando la decompressione se il server l'ha già fatta).
 
-Output Biella (2026-12-22): **73 846 civici**, 57 548 con via nota (77,9%), 145 comuni, SQLite 8,1 MB.
+Output Biella (2026-12-22): **73 846 civici**, 57 548 con via nota (77,9%), 145 comuni, SQLite 8,13 MB (gz 2,60 MB), PMTiles 23,75 MB.
 
 ### Dataset grandi e release
 
@@ -53,11 +54,10 @@ Gli asset pesanti (`.pmtiles`, `.sqlite`) sono in `.gitignore` e vengono pubblic
 GitHub. Il workflow di Pages li scarica in `public/data/` prima della build:
 
 ```bash
-gh release download data --pattern '*.pmtiles' --dir public/data
-gh release download data --pattern '*.sqlite' --dir public/data
+gh release download data --pattern '*.pmtiles' --pattern '*.sqlite.gz' --dir public/data
 ```
 
-`regions.json` usa URL relativi (`data/addr-biella.sqlite`, `data/map-biella.pmtiles`): a runtime i file sono
+`regions.json` usa URL relativi (`data/addr-biella.sqlite.gz`, `data/map-biella.pmtiles`): a runtime i file sono
 serviti dalla stessa origine dell'app. Nella CSP restano comunque ammesse le origini delle release, per un
 eventuale manifest con URL assoluti.
 

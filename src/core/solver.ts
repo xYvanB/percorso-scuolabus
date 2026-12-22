@@ -1,7 +1,7 @@
 // Solver euristico deterministico per una scuola / un orario per direzione.
 // Fasi: inserimento regret-2 → "svuota il giro più corto se riesci a reinfilare tutte le tappe"
 // → ricerca locale (relocate + swap) con budget in ms. Obiettivo: (1) veicoli usati, (2) km o tempo.
-// Nessun Math.random: a parità di input e budget il risultato è lo stesso.
+// Nessun generatore casuale: a parità di input e budget il risultato è lo stesso.
 import { normNum } from './norm.mjs';
 import type {
   Matrix,

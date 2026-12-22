@@ -27,12 +27,18 @@ export default function Playground() {
   const [single, setSingle] = useState<GeoResult | null>(null);
 
   useEffect(() => {
-    loadRegions()
-      .then((r) => {
-        setRegions(r);
-        if (r.length) setRegionId(r[0].id);
-      })
-      .catch((e) => setErr(String(e.message || e)));
+    document.getElementById('playground-fallback')?.remove();
+    // ritarda il fetch del dataset dopo il primo paint: il contenuto iniziale è già leggibile
+    // (LCP/FCP immediati) e il caricamento pesante non blocca il rendering.
+    const t = setTimeout(() => {
+      loadRegions()
+        .then((r) => {
+          setRegions(r);
+          if (r.length) setRegionId(r[0].id);
+        })
+        .catch((e) => setErr(String(e.message || e)));
+    }, 600);
+    return () => clearTimeout(t);
   }, []);
 
   useEffect(() => {
@@ -89,7 +95,7 @@ export default function Playground() {
   }
 
   return (
-    <div>
+    <div className="playground-wrap">
       <h1>Playground geocoding</h1>
       <p className="muted">
         Indice civici locale (sql.js + FTS5) nel browser. Nessuna richiesta: i dati arrivano dal manifest

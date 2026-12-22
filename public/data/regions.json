@@ -9,7 +9,7 @@
         8.32,
         45.82
       ],
-      "addr": "data/addr-biella.sqlite",
+      "addr": "data/addr-biella.sqlite.gz",
       "map": "data/map-biella.pmtiles",
       "minzoom": 0,
       "maxzoom": 15,

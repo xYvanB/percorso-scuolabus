@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FIELDS,
   autoDetectMapping,
@@ -55,7 +55,10 @@ import {
   saveGeocacheEntry,
   saveMappingPreset,
 } from '../core/storage';
-import MapView, { type MapMarker } from './MapView';
+import type { MapMarker } from './MapView';
+
+// MapLibre pesa: si carica solo quando serve davvero la mappa
+const MapView = lazy(() => import('./MapView'));
 import PrintSheet from './PrintSheet.tsx';
 import { exportExcel, downloadText, scenarioJson, parseScenario, type Scenario } from '../core/export';
 
@@ -178,6 +181,8 @@ export default function App() {
 
   // ---- avvio: manifest aree + configurazione salvata + bozza ----
   useEffect(() => {
+    // rimuove il fallback statico della pagina (LCP immediato)
+    document.getElementById('app-fallback')?.remove();
     loadRegions()
       .then((r) => {
         setRegions(r);
@@ -197,6 +202,16 @@ export default function App() {
   }, []);
 
   const region = useMemo(() => regions.find((r) => r.id === regionId) || null, [regions, regionId]);
+
+  // Prefetch della mappa dell'area: il service worker la mette in cache intera (offline dopo la prima visita)
+  useEffect(() => {
+    if (!region || typeof fetch === 'undefined') return;
+    const url = dataUrl(region.map);
+    const t = setTimeout(() => {
+      fetch(url).catch(() => {});
+    }, 400);
+    return () => clearTimeout(t);
+  }, [region]);
 
   const sheet: SheetData | null = workbook?.sheets[sheetIdx] ?? null;
 
@@ -1329,7 +1344,7 @@ export default function App() {
                 <p className="small badge warn">Clicca sulla mappa per posizionare «{pickTarget.key}»</p>
               )}
               {region ? (
-                <MapView
+                <Suspense fallback={<div className="map-view map-placeholder" aria-hidden="true">Caricamento mappa…</div>}><MapView
                   mapUrl={dataUrl(region.map)}
                   bbox={region.bbox}
                   minzoom={region.minzoom}
@@ -1340,7 +1355,7 @@ export default function App() {
                   onReady={(m) => (mapRef.current = m)}
                   height={420}
                   ariaLabel="Mappa per correggere gli indirizzi"
-                />
+                /></Suspense>
               ) : (
                 <p className="muted">Caricamento aree…</p>
               )}
@@ -1693,7 +1708,7 @@ export default function App() {
                   {pickTarget.kind === 'school' ? 'scuola' : pickTarget.kind === 'depot' ? 'rimessa' : 'indirizzo'}
                 </p>
               )}
-              <MapView
+              <Suspense fallback={<div className="map-view map-placeholder" aria-hidden="true">Caricamento mappa…</div>}><MapView
                 mapUrl={dataUrl(region.map)}
                 bbox={region.bbox}
                 minzoom={region.minzoom}
@@ -1715,7 +1730,7 @@ export default function App() {
                 onReady={(m) => (mapRef.current = m)}
                 height={320}
                 ariaLabel="Mappa per scegliere scuola e rimesse"
-              />
+              /></Suspense>
             </section>
           )}
         </div>
@@ -1942,7 +1957,7 @@ export default function App() {
               {region && (
                 <section className="card map-card">
                   <h3>Mappa — {direction}</h3>
-                  <MapView
+                  <Suspense fallback={<div className="map-view map-placeholder" aria-hidden="true">Caricamento mappa…</div>}><MapView
                     mapUrl={dataUrl(region.map)}
                     bbox={region.bbox}
                     minzoom={region.minzoom}
@@ -1953,7 +1968,7 @@ export default function App() {
                     onReady={(m) => (mapRef.current = m)}
                     height={520}
                     ariaLabel={`Mappa dei percorsi ${direction}`}
-                  />
+                  /></Suspense>
                   <p className="small muted">
                     © OpenStreetMap contributors · Protomaps — percorsi ottimizzati con euristica (veicoli minimi,
                     poi {params.objective === 'dist' ? 'km' : 'tempo'}).

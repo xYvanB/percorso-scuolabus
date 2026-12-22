@@ -25,6 +25,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Scarica i dataset dalla release
+        run: gh release download data --pattern '*.pmtiles' --pattern '*.sqlite.gz' --dir public/data || true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: npm run build
         env:
           BASE_PATH: /percorso-scuolabus
