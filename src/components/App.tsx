@@ -4,7 +4,8 @@ import {
   autoDetectMapping,
   buildChildren,
   childrenErrors,
-  previewRows,  validChildren,
+  previewRows,
+  validChildren,
   type ChildRecord,
   type FieldKey,
   type Mapping,
@@ -1039,6 +1040,17 @@ export default function App() {
               </div>
             </div>
             {importError && <p className="badge err" role="alert">{importError}</p>}
+            <p className="small">
+              File di prova:{' '}
+              <a href={dataUrl('data/mock-bambini.xlsx')} download>
+                mock-bambini.xlsx
+              </a>{' '}
+              (Excel «sporco»: refuso, indirizzo inesistente, ritorno diverso, wc, righe da sistemare) ·{' '}
+              <a href={dataUrl('data/bambini-40.csv')} download>
+                bambini-40.csv
+              </a>{' '}
+              (40 bambini in CSV)
+            </p>
             <p className="small muted">
               Nessun upload: il file viene letto direttamente dal browser. I nomi dei bambini non vengono salvati
               in cache; la cache di geocoding contiene solo indirizzo normalizzato → coordinate.

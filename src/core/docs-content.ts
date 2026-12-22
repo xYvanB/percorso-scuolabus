@@ -57,6 +57,10 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
         },
       },
       {
+        h: 'File di prova',
+        p: 'Nella fase Importa ci sono due file scaricabili: mock-bambini.xlsx (Excel «sporco» con 2 fogli: 16 validi, 3 righe da sistemare, un refuso da confermare, un indirizzo inesistente, carrozzina, ritorni diversi, via+civico in una cella) e bambini-40.csv (40 indirizzi unici). Il mock si rigenera con node scripts/make-mock.mjs.',
+      },
+      {
         h: 'Civici nella stessa cella',
         p: 'Vengono divisi automaticamente i formati 12/A, 12 bis, 12-14, 12/14A, 7 A. «Via 25 Aprile» resta una via senza civico.',
       },

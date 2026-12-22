@@ -225,3 +225,22 @@ decisioni prese dove la specifica era ambigua.
   con sezione "Pubblicazione" generica. `/dati/neviano/` sostituisce `/dati/biella/`.
 - Test aggiornati per leggere l'area dal manifest (geocoder/net reali): `npx vitest run` 49/49, `npx playwright test`
   7/7, `npx tsc --noEmit` pulito. Release `data` aggiornata con `addr-neviano.sqlite.gz` + `map-neviano.pmtiles`.
+
+## Mock Excel + FTS5 vero (2026-12-22)
+
+- Nuovo file di prova `public/data/mock-bambini.xlsx` (generato da `scripts/make-mock.mjs`, 2 fogli "Bambini" e
+  "Note", 25 KB): 14 indirizzi reali di Neviano/Bazzano/Urzano/Cedogno + 1 refuso ("Piazza Mat 14" → dubbio 0.84
+  con candidato "piazza matteotti 14") + 1 indirizzo inventato (non trovato) + 3 righe con errori (nome mancante,
+  via mancante, andata+ritorno falsi) + 1 riga vuota; 1 carrozzina, 1 senza ritorno, 2 con via di ritorno diversa,
+  1 con via+civico nella stessa cella. Link di download nella fase Importa (anche per `bambini-40.csv`).
+- **Bug scoperto grazie al mock**: `sql.js` 1.17.0 è compilato senza FTS5 (`pragma compile_options` → solo FTS3/FTS4;
+  `CREATE VIRTUAL TABLE … USING fts5` → "no such module: fts5"). Le query FTS del geocoder finivano nel `catch` e
+  tornavano vuote: funzionavano solo match esatto e fallback fuzzy. Sostituito con **`sql.js-fts5@1.4.0`** (stesso
+  API, wasm 1,2 MB) caricato passando `wasmBinary` (fetch dell'asset wasm in browser, readFile nei test Node);
+  rimosso `sql.js` dalle dipendenze. FTS5 + bm25 ora girano davvero: il refuso del mock dà "da confermare 0.84"
+  invece di essere accettato o ignorato.
+- Geocoder: via senza civico ora ha tetto 0.93 (prima FTS5 spingeva a 0.99); candidati < 0.55 scartati (non
+  trovato senza match); `tests/e2e/flow.spec.ts` nuovo test sul mock Excel (16 validi, 3 da sistemare, 2 fogli,
+  mappatura auto, 16/18 pronti → conferma dubbio → 17/18).
+- Verifiche: `npx vitest run` 49/49 · `npx playwright test` **8/8** · `tsc --noEmit` pulito · Lighthouse `/app` 98–99,
+  `/playground` 99 (performance), accessibilità 100.

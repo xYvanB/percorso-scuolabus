@@ -166,3 +166,26 @@ test('indirizzo non trovato: niente match silenzioso, si posiziona sulla mappa',
   await expect(page.getByRole('heading', { name: /Non serviti/ })).toBeVisible();
   await expect(page.getByText('indirizzo da correggere').first()).toBeVisible();
 });
+
+test('file mock Excel: mappatura automatica, righe da sistemare, dubbio e non trovato', async ({ page }) => {
+  await page.goto('/app/', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('link', { name: 'mock-bambini.xlsx' })).toBeVisible();
+  await page.setInputFiles('#file-input', 'public/data/mock-bambini.xlsx');
+  await expect(page.getByText('16 bambini validi')).toBeVisible();
+  await expect(page.getByText('3 righe da sistemare')).toBeVisible();
+  await expect(page.locator('#sheet-select option')).toHaveCount(2);
+  // mappatura riconosciuta da sola dalle intestazioni
+  await expect(page.locator('#map-nome')).toHaveValue('0');
+  await expect(page.locator('#map-via')).toHaveValue('1');
+  await expect(page.locator('#map-wc')).toHaveValue('9');
+
+  await page.getByRole('button', { name: /Avanti: indirizzi/ }).click();
+  await expect(page.getByText('16/18 indirizzi pronti')).toBeVisible({ timeout: 30_000 });
+  // il refuso resta "da confermare" (mai accettato in silenzio), l'indirizzo inventato è "non trovato"
+  await expect(page.locator('.addr-item .badge').filter({ hasText: 'da confermare 0.84' })).toHaveCount(1);
+  await expect(page.locator('.addr-item .badge').filter({ hasText: 'non trovato' })).toHaveCount(1);
+  await expect(page.locator('.addr-item .badge').filter({ hasText: 'trovato 1.00' })).toHaveCount(16);
+  // conferma del candidato proposto
+  await page.getByRole('button', { name: /Usa piazza matteotti 14, Bazzano/ }).click();
+  await expect(page.getByText('17/18 indirizzi pronti')).toBeVisible();
+});

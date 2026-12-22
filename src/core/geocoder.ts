@@ -1,7 +1,7 @@
-// Geocoder locale su sql.js (SQLite WASM + FTS5).
+// Geocoder locale su sql.js-fts5 (SQLite WASM + FTS5; il pacchetto sql.js standard non ha FTS5).
 // Ricerca: match esatto (via normalizzata + civico) → FTS5 (bm25) → rerank Dice sui bigrammi.
 // Soglie: >= 0.85 trovato · 0.55..0.85 dubbio · < 0.55 non trovato. Mai accettare sotto 0.85 in silenzio.
-import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
+import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js-fts5';
 import { norm, normNum, splitCivico, diceBigrams } from './norm.mjs';
 
 export interface AddressQuery {
@@ -228,6 +228,7 @@ export class Geocoder {
           if (norm(r.city) === nc) conf = Math.min(1, conf + 0.04);
           else conf = Math.max(0, conf - 0.08);
         }
+        if (!nn) conf = Math.min(0.93, conf); // via senza civico: non è un match di civico
         consider(r, conf);
       }
     }
@@ -248,7 +249,7 @@ export class Geocoder {
             const numEq = r.num === nn;
             conf = 0.78 * dice + (numEq ? 0.22 : 0);
             if (!numEq) conf = Math.min(conf, SOGLIA_TROVATO - 0.05);
-          } else conf = 0.95 * dice;
+          } else conf = Math.min(0.93, 0.95 * dice);
           if (nc && r.city) conf = norm(r.city) === nc ? Math.min(1, conf + 0.04) : Math.max(0, conf - 0.08);
           consider(r, conf);
         }
@@ -281,7 +282,10 @@ export class Geocoder {
     nn: string,
     nc: string,
   ): GeoResult {
-    const all = [...scored.values()].sort((a, b) => b.conf - a.conf || a.id - b.id);
+    // sotto la soglia di dubbio non sono candidati: "non trovato" senza match (si corregge a mano)
+    const all = [...scored.values()]
+      .filter((c) => c.conf >= SOGLIA_DUBBIO)
+      .sort((a, b) => b.conf - a.conf || a.id - b.id);
     const candidates = all.slice(0, 8);
     const best = candidates[0] ?? null;
     let conf = best ? best.conf : 0;
@@ -317,18 +321,28 @@ export class Geocoder {
 
 let sqlJsPromise: Promise<SqlJsStatic> | null = null;
 
-/** Carica sql.js nel browser (wasm dalla stessa origine). */
-export async function getSqlJs(wasmUrl?: string): Promise<SqlJsStatic> {
+/** Carica sql.js-fts5 (wasm passato come binary: niente locateFile/CDN). */
+export async function getSqlJs(opts: { wasmUrl?: string; wasmBinary?: Uint8Array } = {}): Promise<SqlJsStatic> {
   if (!sqlJsPromise) {
     sqlJsPromise = (async () => {
-      let locate: (f: string) => string | undefined;
-      if (wasmUrl) locate = () => wasmUrl;
-      else {
-        const mod = await import('sql.js/dist/sql-wasm.wasm?url');
-        const url = mod.default;
-        locate = () => url;
+      let bin = opts.wasmBinary;
+      if (!bin) {
+        let url = opts.wasmUrl;
+        if (!url) {
+          const mod = await import('sql.js-fts5/dist/sql-wasm.wasm?url');
+          url = mod.default;
+        }
+        const isUrl = typeof window !== 'undefined' || /^(https?:|blob:|data:|\/)/i.test(url);
+        if (isUrl) {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`wasm sql.js non disponibile (${res.status})`);
+          bin = new Uint8Array(await res.arrayBuffer());
+        } else {
+          const fsp = await import('node:fs/promises');
+          bin = new Uint8Array(await fsp.readFile(url));
+        }
       }
-      return initSqlJs({ locateFile: (f: string) => (f.endsWith('.wasm') ? locate(f) || f : f) });
+      return initSqlJs({ wasmBinary: bin });
     })();
   }
   return sqlJsPromise;
@@ -343,7 +357,7 @@ export async function gunzipJson(bytes: Uint8Array): Promise<Uint8Array> {
 }
 
 /** Scarica il dataset (stessa origine o URL del manifest) e costruisce il Geocoder. */
-export async function loadGeocoder(url: string, opts: { wasmUrl?: string; fetchImpl?: typeof fetch } = {}): Promise<Geocoder> {
+export async function loadGeocoder(url: string, opts: { wasmUrl?: string; wasmBinary?: Uint8Array; fetchImpl?: typeof fetch } = {}): Promise<Geocoder> {
   const f = opts.fetchImpl ?? fetch;
   const [raw, SQL] = await Promise.all([
     f(url).then(async (r) => {
@@ -353,7 +367,7 @@ export async function loadGeocoder(url: string, opts: { wasmUrl?: string; fetchI
       if (/\.gz$/i.test(url) && bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = await gunzipJson(bytes);
       return bytes;
     }),
-    getSqlJs(opts.wasmUrl),
+    getSqlJs({ wasmUrl: opts.wasmUrl, wasmBinary: opts.wasmBinary }),
   ]);
   return Geocoder.fromBytes(raw, SQL);
 }

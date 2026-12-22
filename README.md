@@ -5,7 +5,7 @@ geocodifichi con i civici OpenStreetMap locali, calcoli andata e ritorno su più
 foglio di marcia per l'autista.
 
 Stack: **Astro** statico + una sola isola **React** (`client:only="react"`), **MapLibre GL JS + PMTiles** per la
-mappa offline, **sql.js** (SQLite WASM + FTS5) per l'indice indirizzi, **SheetJS** per Excel, **print CSS**
+mappa offline, **sql.js-fts5** (SQLite WASM + FTS5; il pacchetto `sql.js` standard non include FTS5) per l'indice indirizzi, **SheetJS** per Excel, **print CSS**
 per il PDF. Zero backend, zero Python, zero upload.
 
 ## Avvio
@@ -46,8 +46,10 @@ Senza dataset l'app parte e segnala l'errore; i test unitari usano fixture commi
 5. **Export**: foglio di marcia A4 per autista (una pagina per mezzo/direzione, mappa statica, attribuzione OSM),
    Excel (un foglio per veicolo/direzione + riepilogo + non serviti), scenario JSON riapribile.
 
-Demo: `public/data/bambini-40.csv` (40 nomi finti, indirizzi reali di Neviano degli Arduini e dintorni) e
-`/playground/` (30 indirizzi campione).
+File di prova (scaricabili dalla fase Importa): `public/data/mock-bambini.xlsx` (Excel «sporco», 2 fogli: 16
+bambini validi, 3 righe da sistemare, 1 refuso da confermare, 1 indirizzo inesistente, 1 carrozzina, ritorni
+diversi, via+civico in una cella) e `public/data/bambini-40.csv` (40 indirizzi unici); `/playground/` ha 30
+indirizzi campione. Il mock si rigenera con `node scripts/make-mock.mjs`.
 
 ## Struttura
 
@@ -57,8 +59,8 @@ src/components/{App.tsx,MapView.tsx,PrintSheet.tsx,PrintSheet.astro,Istruzioni.a
 src/core/{types,solver,schedule,net,net.worker,geocoder,importer,storage,export,format,regions,norm.mjs}.ts
 src/core/__tests__/*.test.ts                (vitest)
 public/{sw.js,manifest.webmanifest,favicon.svg,icon-192.png,icon-512.png,maplibre-gl-worker.mjs}
-public/data/{regions.json,prova-30.json,bambini-40.csv}   (dataset grandi: release, gitignored)
-data-build/{build.mjs,make-fixture.mjs,README.md}
+public/data/{regions.json,prova-30.json,bambini-40.csv,mock-bambini.xlsx}   (dataset grandi: release, gitignored)
+scripts/{copy-vendor.mjs,make-mock.mjs} · data-build/{build.mjs,make-fixture.mjs,README.md}
 tests/e2e/*.spec.ts · playwright.config.ts · vitest.config.ts
 LICENSE · NOTICE · NOTES.md
 ```

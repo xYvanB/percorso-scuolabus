@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import initSqlJs, { type SqlJsStatic } from 'sql.js';
+import initSqlJs, { type SqlJsStatic } from 'sql.js-fts5';
 import { Geocoder, addressKey, parseQuery } from '../geocoder';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -13,7 +13,8 @@ let SQL: SqlJsStatic;
 let geo: Geocoder;
 
 beforeAll(async () => {
-  SQL = await initSqlJs({ locateFile: (f) => path.join(ROOT, 'node_modules/sql.js/dist', f) });
+  const wasm = fs.readFileSync(path.join(ROOT, 'node_modules/sql.js-fts5/dist/sql-wasm.wasm'));
+  SQL = await initSqlJs({ wasmBinary: wasm });
   geo = Geocoder.fromBytes(new Uint8Array(fs.readFileSync(FIXTURE)), SQL);
 });
 
