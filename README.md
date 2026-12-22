@@ -4,15 +4,136 @@ Ottimizzatore di percorsi scuolabus **100% nel browser**: carichi Excel/CSV con 
 geocodifichi con i civici OpenStreetMap locali, calcoli andata e ritorno su più scuolabus e stampi il
 foglio di marcia per l'autista.
 
-Stack: Astro statico + una isola React (`client:only="react"`), MapLibre GL JS + PMTiles, sql.js
-(SQLite WASM), SheetJS, print CSS. Zero backend, zero Python.
+Stack: **Astro** statico + una sola isola **React** (`client:only="react"`), **MapLibre GL JS + PMTiles** per la
+mappa offline, **sql.js** (SQLite WASM + FTS5) per l'indice indirizzi, **SheetJS** per Excel, **print CSS**
+per il PDF. Zero backend, zero Python, zero upload.
+
+## Avvio
 
 ```bash
-npm install
-npm run dev        # http://localhost:4321
-npm run build      # dist/ statico
-npm test           # vitest
-npm run test:e2e   # playwright
+npm install          # Node 22+
+npm run dev          # http://localhost:4321
+npm run build        # dist/ statico
+npm run preview      # serve dist/
+npm test             # vitest (unit + fixture)
+npm run test:e2e     # Playwright (avvia build+preview da solo)
+npm run data:build   # rigenera i dataset (vedi data-build/README.md)
 ```
 
-Licenza MIT · dati © OpenStreetMap contributors (ODbL) · tile © Protomaps. Vedi `NOTICE`.
+I dataset pesanti (`public/data/*.sqlite`, `*.pmtiles`) non sono committati: in locale servono per mappa e
+geocoder. Si scaricano dalla release `data`:
+
+```bash
+gh release download data --pattern '*.sqlite.gz' --dir public/data
+gh release download data --pattern '*.pmtiles' --dir public/data
+```
+
+Senza dataset l'app parte e segnala l'errore; i test unitari usano fixture committati e restano verdi.
+
+## Come si usa
+
+1. **Importa**: `.xlsx/.xls/.csv` (UTF-8, `,` o `;`). Mappatura colonne automatica e modificabile, preset salvabili,
+   anteprima 20 righe, errori riga per riga in italiano. Via e civico possono stare nella stessa cella
+   (`12/A`, `12 bis`, `12-14`, `12/14A`).
+2. **Indirizzi**: scegli l'area, il geocoder locale propone il match con confidenza (`≥0.85` trovato, `0.55–0.85`
+   da confermare, `<0.55` non trovato). Correggi il testo, scegli un candidato o clicca sulla mappa.
+3. **Scuola e mezzi**: scuola, scuolabus (posti, wc, accompagnatore −1 posto, rimessa, andata/ritorno, colore),
+   orari (ingresso, prima salita, finestra partenza, uscita), `service`, `servicePerKid`, `coef`, `maxRide`,
+   obiettivo km/tempo, budget ricerca.
+4. **Percorsi**: calcolo in Web Worker con barra di avanzamento e **Annulla**. Tabelle per veicolo e per tappa,
+   mappa con percorsi colorati e tappe numerate, riquadro non serviti con motivo. Correzione manuale: sposta tappa
+   su altro veicolo / blocca e ricalcola (dalla matrice già calcolata).
+5. **Export**: foglio di marcia A4 per autista (una pagina per mezzo/direzione, mappa statica, attribuzione OSM),
+   Excel (un foglio per veicolo/direzione + riepilogo + non serviti), scenario JSON riapribile.
+
+Demo: `public/data/bambini-40.csv` (40 nomi finti, indirizzi reali di Biella) e `/playground/` (30 indirizzi
+campione).
+
+## Struttura
+
+```
+src/pages/{index,app,privacy,playground}.astro · docs/[...slug].astro · dati/[regione].astro
+src/components/{App.tsx,MapView.tsx,PrintSheet.tsx,PrintSheet.astro,Istruzioni.astro,Playground.tsx}
+src/core/{types,solver,schedule,net,net.worker,geocoder,importer,storage,export,format,regions,norm.mjs}.ts
+src/core/__tests__/*.test.ts                (vitest)
+public/{sw.js,manifest.webmanifest,favicon.svg,icon-192.png,icon-512.png,maplibre-gl-worker.mjs}
+public/data/{regions.json,prova-30.json,bambini-40.csv}   (dataset grandi: release, gitignored)
+data-build/{build.mjs,make-fixture.mjs,README.md}
+.github/workflows/pages.yml · LICENSE · NOTICE · NOTES.md · tests/e2e/*.spec.ts
+```
+
+## Come funziona (in breve)
+
+- **Grafo stradale** (`net.ts` + `net.worker.ts`): legge le tile PMTiles z15 del bbox tappe+3 km (layer `roads`),
+  velocità per `kind` (highway 85, major 60, medium 45, minor 30, service 22 km/h), sensi unici, grafo CSR in typed
+  arrays, snap su griglia ~110 m (raggio 350 m), Dijkstra con heap binario → matrice distanze/tempi × `coef`.
+  I tagli delle strade ai bordi delle tile vengono cuciti (fusione nodi 0,75 m + planarizzazione).
+- **Solver** (`solver.ts`): una scuola/un orario per direzione. Partenza tutta in ritardo
+  `s = min(sHi, arriveBy − D)`; `onboard` scalare per giro; inserimento regret-2 → fase 1 svuota il giro più corto
+  → fase 2 relocate+swap con budget ms; obiettivo `(veicoli, km|tempo)`; deterministico (nessun random).
+  Non serviti sempre motivati: capacità / orario / tempo a bordo / da correggere.
+- **Geocoder** (`geocoder.ts`): match esatto via+civico → FTS5 bm25 → rerank Dice sui bigrammi → fallback fuzzy;
+  `norm()` condivisa con `data-build/build.mjs` (`src/core/norm.mjs`).
+- **PWA**: `sw.js` precache shell + `/ _astro/*` cache-first + `data/*` SWR; il `.pmtiles` viene scaricato intero
+  in background e le richieste `Range` vengono servite dal buffer → mappa e geocoder funzionano offline dopo la
+  prima visita dell'area.
+
+### Qualità
+
+- Percorsi: **euristica deterministica** (non "ottimale"). Confronto con forza bruta su **6, 7 e 8 tappe**:
+  stesso numero di veicoli e costo entro il 2%; determinismo verificato su 16 tappe con `maxRide`; 200 tappe con
+  6 veicoli risolte in ~2 s.
+- Geocoding: **30/30** indirizzi campione trovati entro 80 m dalla posizione OSM; fixture finto con casi limite
+  (abbreviazioni, refusi, civico sbagliato, omonimi tra comuni, via senza civico).
+- E2E: CSV di 40 bambini → 40/40 geocodificati → 2 bus, 0 non serviti, 4 fogli di marcia in PDF A4.
+
+## Privacy e CSP
+
+- Nessun backend/account/analytics/font o CDN esterni; uniche richieste: GET stessa origine (app, mappa, dataset).
+- CSP in `<meta>` generata da Astro (`security.csp`): `default-src 'self'; img-src 'self' data: blob:; style-src
+  'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' <origini release>; script-src 'self'
+  'wasm-unsafe-eval' 'sha256-…'` (gli hash sono degli script inline delle isole; `wasm-unsafe-eval` serve a sql.js).
+- `localStorage`: `scuolabus.config` (area, veicoli, scuola, parametri, mappatura), `scuolabus.mappings` (preset),
+  `scuolabus.bozza` (tappe con conteggi), `scuolabus.geocache` (`via normalizzata|civico|comune → [lat,lon]`).
+  **Nessun nome bambino** in cache; i nomi stanno solo in memoria e nello scenario JSON che scarichi tu.
+- `/privacy` riassume tutto in 10 righe.
+
+## Dati e licenze
+
+- Build Protomaps (`2026-12-22`), `pmtiles extract` z0–15 su bbox Biella: comando esatto e pipeline in
+  `data-build/README.md`. Esito: 73 846 civici, 77,9% con via nota, 145 comuni, SQLite 8,1 MB (gz 2,6 MB), PMTiles 23,7 MB.
+- Il CAP non è nelle tile Protomaps → campo vuoto; ~22% dei civici non ha strada con nome entro 40 m → via vuota
+  (da correggere a mano).
+- Dati © OpenStreetMap contributors (ODbL 1.0) · schema/tile © Protomaps — vedi `NOTICE`.
+
+## Deploy su GitHub Pages
+
+`.github/workflows/pages.yml`: `npm ci`, `npm test`, scarica gli asset della release `data` in `public/data`,
+`npm run build` con `BASE_PATH=/percorso-scuolabus`, pubblica `dist/` su Pages.
+In locale `BASE_PATH` è `/`. Il `.pmtiles` giocattolo per i test sta in `public/data/` (gitignored).
+
+## Limiti noti
+
+- Il CAP dei civici è vuoto (non presente nelle tile); il comune è il centro abitato più vicino, non sempre il
+  comune amministrativo esatto (frazioni comprese).
+- ~22% dei civici OSM dell'area non ha una via con nome entro 40 m: va corretto a mano.
+- La mappa disegna i percorsi come linee rette tra le tappe agganciate (non segue la geometria delle strade);
+  lo snap è al **nodo** stradale più vicino entro 350 m, non al punto sulla carreggiata.
+- Modello a una scuola/un orario per direzione, senza finestre orarie per tappa né attesa in rimessa; andata e
+  ritorno sono ottimizzati in due solve separate (il numero di veicoli è per direzione, i flag disponibilità sono
+  per veicolo).
+- La ricerca locale ha un budget in ms: su istanze grandi l'esito può variare con la velocità della macchina
+  (sulle istanze dei test il budget non viene mai toccato, quindi è deterministico).
+- Lo scenario salvato in `localStorage` (bozza) non contiene nomi: dopo un reload i nomi si riaverano caricando
+  lo scenario JSON o reimportando il file.
+- I nomi dei bambini non sono cifrati: chi usa lo stesso browser li vede (sono i suoi).
+- Il foglio di marcia in PDF usa la stampa del browser (`window.print()`), non una libreria PDF.
+- Il worker MapLibre va copiato in `public/` da `scripts/copy-vendor.mjs` (`npm run build`/`dev` lo fanno);
+  aggiornando `maplibre-gl` va rieseguito.
+- L'area pubblicata è solo Biella; per altre aree serve rigenerare i dataset con `data-build/build.mjs` e
+  pubblicarli come asset di release.
+- Niente test di accessibilità automatici con axe: verifica Lighthouse + controlli manuali (label, focus, contrasto).
+
+## Licenza
+
+MIT (vedi `LICENSE`). Dati OSM ODbL, tile Protomaps: vedi `NOTICE`.

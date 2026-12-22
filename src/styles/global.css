@@ -148,3 +148,12 @@ th { background: #f1f4f8; font-weight: 600; }
 .map-marker-school, .map-marker-depot { background: #fff; color: #111; width: 24px; height: 24px; font-size: .85rem; }
 .map-marker-pick { width: auto; height: auto; border: none; box-shadow: none; font-size: 1.6rem; background: transparent; }
 @media print { .app { display: none !important; } }
+
+.skip-link {
+  position: absolute; left: -9999px; top: 0; background: #fff; padding: .5rem .8rem; z-index: 100; border-radius: 0 0 8px 0;
+}
+.skip-link:focus { left: 0; }
+.istruzioni li { margin-bottom: .35rem; }
+
+.map-placeholder { display: flex; align-items: center; justify-content: center; min-height: 320px; color: var(--muted); }
+.playground-wrap { min-height: 85vh; }

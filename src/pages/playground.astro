@@ -3,5 +3,12 @@ import Base from '../layouts/Base.astro';
 import Playground from '../components/Playground.tsx';
 ---
 <Base title="Playground geocoding" description="Prova l'indice indirizzi locale: 30 indirizzi campione e ricerca libera.">
+  <div id="playground-fallback" class="playground-wrap">
+    <h1>Playground geocoding</h1>
+    <p class="muted">
+      Indice civici locale (sql.js + FTS5) nel browser. Nessuna richiesta: i dati arrivano dal manifest
+      <code> data/regions.json</code>.
+    </p>
+  </div>
   <Playground client:only="react" />
 </Base>

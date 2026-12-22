@@ -1,0 +1,80 @@
+---
+import fs from 'node:fs';
+import path from 'node:path';
+import Base from '../../layouts/Base.astro';
+import type { RegionsManifest } from '../../core/regions';
+
+export function getStaticPaths() {
+  // lettura inline: Astro isola getStaticPaths in un modulo a parte
+  const m = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'public/data/regions.json'), 'utf8')) as RegionsManifest;
+  return m.regioni.map((r) => ({ params: { regione: r.id }, props: { region: r } }));
+}
+
+const { region } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+function filesize(p: string): string {
+  try {
+    const b = fs.statSync(path.join(process.cwd(), 'public/data', p)).size;
+    return `${(b / 1024 / 1024).toFixed(1)} MB`;
+  } catch {
+    return 'asset di release (vedi README)';
+  }
+}
+const addrName = region.addr.split('/').pop() || '';
+const mapName = region.map.split('/').pop() || '';
+---
+<Base title={`Dati · ${region.nome}`} description={`Dataset indirizzi e mappa offline per ${region.nome}.`}>
+  <p class="small"><a href={`${base}/docs/dati/`}>Docs / Dati</a></p>
+  <h1>Dati · {region.nome}</h1>
+  <section class="card">
+    <h2>Dataset</h2>
+    <table>
+      <tbody>
+        <tr><th scope="row">Id</th><td>{region.id}</td></tr>
+        <tr><th scope="row">Build</th><td>{region.build}</td></tr>
+        <tr><th scope="row">Civici</th><td>{region.civici}</td></tr>
+        <tr><th scope="row">Con via nota</th><td>{(region.quotaVia * 100).toFixed(1)}%</td></tr>
+        <tr><th scope="row">Bbox (w,s,e,n)</th><td>{region.bbox.join(', ')}</td></tr>
+        <tr>
+          <th scope="row">Indice indirizzi</th>
+          <td>
+            <a href={`${base}/${region.addr}`}>{region.addr}</a> — <span class="muted">{filesize(addrName)}</span>
+          </td>
+        </tr>
+        <tr>
+          <th scope="row">Mappa offline</th>
+          <td>
+            <a href={`${base}/${region.map}`}>{region.map}</a> — <span class="muted">{filesize(mapName)}</span>
+            {region.minzoom != null && <span class="muted"> · zoom {region.minzoom}–{region.maxzoom}</span>}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="row" style="margin-top:12px">
+      <a class="btn" href={`${base}/app/`}>Apri l'app</a>
+      <a class="btn secondary" href={`${base}/playground/`}>Prova il geocoder</a>
+      <a class="btn secondary" href={`${base}/data/regions.json`}>Manifest JSON</a>
+    </p>
+  </section>
+
+  <section class="card">
+    <h2>Come è fatto</h2>
+    <p>
+      Mappa: build Protomaps del {region.build} (basemaps v5), letta dal browser come PMTiles. Indice indirizzi:
+      SQLite con tabella <code>addr(street_norm, num, cap, city, lat, lon)</code> + indice FTS5; via ricavata dalla
+      strada OpenStreetMap più vicina entro 40 m al civico, comune dal centro abitato più vicino, CAP vuoto (non
+      presente nelle tile). Le tile z15 di <code>roads</code> danno anche il grafo stradale per tempi e distanze.
+    </p>
+    <p class="small muted">
+      Rigenerabile con <code>node data-build/build.mjs</code>: dettagli in <code>data-build/README.md</code>.
+    </p>
+  </section>
+
+  <section class="card">
+    <h2>Licenza e attribuzione</h2>
+    <p>
+      Dati © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a>, licenza
+      ODbL 1.0 · tile e schema © Protomaps. Vedi <code>NOTICE</code> nel repository.
+    </p>
+  </section>
+</Base>

@@ -329,17 +329,28 @@ export async function getSqlJs(wasmUrl?: string): Promise<SqlJsStatic> {
   return sqlJsPromise;
 }
 
+/** Decomprime un gzip (dataset indirizzi compresso lato build). */
+export async function gunzipJson(bytes: Uint8Array): Promise<Uint8Array> {
+  const DS = (globalThis as { DecompressionStream?: typeof DecompressionStream }).DecompressionStream;
+  if (!DS) throw new Error('DecompressionStream non supportato da questo browser');
+  const stream = new Blob([bytes as unknown as BlobPart]).stream().pipeThrough(new DS('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
 /** Scarica il dataset (stessa origine o URL del manifest) e costruisce il Geocoder. */
 export async function loadGeocoder(url: string, opts: { wasmUrl?: string; fetchImpl?: typeof fetch } = {}): Promise<Geocoder> {
   const f = opts.fetchImpl ?? fetch;
-  const [bytes, SQL] = await Promise.all([
+  const [raw, SQL] = await Promise.all([
     f(url).then(async (r) => {
       if (!r.ok) throw new Error(`Dataset indirizzi non disponibile (${r.status}): ${url}`);
-      return new Uint8Array(await r.arrayBuffer());
+      let bytes: Uint8Array = new Uint8Array(await r.arrayBuffer());
+      // alcuni server (o Chromium) decompromono già i .gz con Content-Encoding: gzip
+      if (/\.gz$/i.test(url) && bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = await gunzipJson(bytes);
+      return bytes;
     }),
     getSqlJs(opts.wasmUrl),
   ]);
-  return Geocoder.fromBytes(bytes, SQL);
+  return Geocoder.fromBytes(raw, SQL);
 }
 
 export { norm, normNum, splitCivico, diceBigrams, titleCaseStreet };

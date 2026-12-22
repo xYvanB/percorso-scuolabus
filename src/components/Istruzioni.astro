@@ -1,0 +1,34 @@
+---
+// Istruzioni brevi riusabili (landing, docs, app).
+---
+<ol class="istruzioni">
+  <li>
+    <strong>Prepara il file</strong> (.xlsx/.xls/.csv): una riga per bambino con nome, via, civico, comune; opzionali
+    CAP, usa andata/ritorno, via di ritorno, carrozzina. Via e civico possono stare nella stessa cella
+    («Via Prova 12/A»).
+  </li>
+  <li>
+    <strong>Importa e controlla la mappatura</strong> delle colonne (riconosciuta da sola, modificabile e salvabile
+    come preset). Le righe con problemi sono elencate in italiano.
+  </li>
+  <li>
+    <strong>Geocodifica</strong>: l'indice civici dell'area scelta gira nel browser (sql.js). Sopra 0,85 il match è
+    accettato; tra 0,55 e 0,85 devi confermarlo; sotto, correggi il testo o clicca sulla mappa.
+  </li>
+  <li>
+    <strong>Configura scuola e scuolabus</strong>: posti, carrozzine, accompagnatore (−1 posto), rimessa, orari di
+    ingresso/uscita, prima salita, tempo massimo a bordo, obiettivo (km o tempo).
+  </li>
+  <li>
+    <strong>Calcola</strong> andata e ritorno: prima il numero minimo di veicoli, poi km/tempo. Puoi spostare una
+    tappa su un altro mezzo, bloccarla e ricalcolare.
+  </li>
+  <li>
+    <strong>Stampa</strong> il foglio di marcia per autista (A4, una pagina per mezzo/direzione), esporta l'Excel o
+    salva/riapri lo scenario JSON.
+  </li>
+</ol>
+<p class="small muted">
+  Tutto avviene nel browser: nessun upload, nessun account, nessun analytics. I nomi dei bambini non finiscono in
+  cache; le uniche richieste di rete sono i file statici dell'app e i dataset dell'area scelta.
+</p>

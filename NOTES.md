@@ -162,3 +162,44 @@ decisioni prese dove la specifica era ambigua.
   orario di partenza `07:35` e attribuzione OSM; nomi foglio ≤31 caratteri.
 - Roundtrip scenario (vitest + Playwright): `parseScenario(scenarioJson(s))` identico; salvataggio da UI → reload →
   caricamento file → stessi 40 bambini/40 tappe/lock → ricalcolo ok.
+
+## Fase 6 · Rifinitura, docs, PWA offline, Lighthouse, Playwright
+
+**Cosa funziona**
+- Pagine: `/docs/` + `/docs/{formato-file,geocoding,calcolo,stampa-export,dati}` (contenuti in `src/core/docs-content.ts`),
+  `/dati/biella/` generata dal manifest, `/privacy` (10 righe), landing con `Istruzioni.astro`, skip-link e `#contenuto`.
+- Icone PNG 192/512 generate in locale con ImageMagick da `favicon.svg`; manifest PWA completo.
+- PWA offline: `sw.js` v3; il `.pmtiles` è scaricato intero in background (prefetch all'avvio + su prima Range) e le
+  richieste `Range` sono servite dal buffer; `data/*.gz/json` SWR; `/_astro/*` cache-first; navigazioni network-first.
+  Verificato: playground ricaricato con `context.setOffline(true)` → 30 righe e 30 trovati.
+- Dataset indirizzi compresso: `addr-biella.sqlite.gz` 2,60 MB (da 8,13 MB); `loadGeocoder` decomprime solo se vede
+  il magic gzip (Chromium/Astro preview a volte decompromette già con `Content-Encoding`).
+- Performance iniziale: `MapView` in `React.lazy` (MapLibre fuori dal bundle iniziale), fallback statico LCP su
+  `/app` e `/playground`, caricamento dati playground ritardato di 600 ms dopo il primo paint.
+- Test e2e Playwright (`tests/e2e/`): 7 test verdi in ~24 s (flusso 40 bambini, privacy localStorage, indirizzo non
+  trovato + clic mappa, pagine/CSP/nessuna richiesta esterna, playground 30/30, PWA offline, privacy 10 righe).
+- Test repo (`repo.test.ts`): nessun `http(s)://` in `src/` tranne `csp.mjs` e link OSM; niente `Math.random` in
+  solver/rete/geocoder/importer; versioni esatte; struttura attesa presente.
+
+**Verificato davvero**
+- `npx vitest run` → **8 file, 49 test verdi** (norm 6, geocoder 11, net 6, solver 12, importer 5, storage 2, export 3, repo 4).
+- `npx tsc --noEmit` → pulito. `npm run build` → 11 pagine statiche.
+- `npx playwright test` → **7/7 verdi**; nessuna richiesta esterna su tutte le pagine; PDF A4 del foglio di marcia
+  4 pagine; Excel e scenario scaricati; localStorage geocache = 40 chiavi `via|civico|comune` → `[lat,lon]`, nessun
+  nome completo.
+- Lighthouse (Chrome headless, mobile default, build produzione su `astro preview`):
+  `/` 100/100 · `/app` 93/100 · `/playground` 99/100 · `/docs` 100/100 · `/privacy` 100/100 · `/dati/biella` 100/100
+  (performance/accessibility).
+
+**Insidie trovate e risolte**
+- Il service worker cachava le risposte 206 per URL ignorando `Range`, e la regex `\d` persa in un heredoc faceva
+  servire il file intero: ora il pmtiles è un blob intero in cache SW + slice 206 con `Content-Range` corretto.
+- Astro isola `getStaticPaths` in un modulo a parte: i dati statici (`docs-content.ts`, manifest) vanno importati o
+  letti inline, non tramite funzioni/const locali del file `.astro`.
+- Lua/LCP: il fetch del dataset a 600 ms dopo il paint evita che Lantern lo metta sul critical path; il fallback
+  statico con la stessa forma evita il doppio h1 persistente (rimosso in `useEffect`).
+
+**Presupposto**
+- Lighthouse misurato in locale (porta 4321, dataset locale); su Pages con dataset da release le metriche possono
+  variare di qualche punto.
+- `npm run test:e2e` richiede i dataset in `public/data/` (presenti in locale, scaricati dalla release in CI).

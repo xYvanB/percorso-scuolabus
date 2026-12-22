@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 import Database from 'better-sqlite3';
 import { PMTiles, FileSource } from 'pmtiles';
 import { PbfReader } from 'pbf';
@@ -332,6 +333,10 @@ ANALYZE;
 VACUUM;`);
 db.close();
 const sqliteSize = fs.statSync(dbPath).size;
+// copia compressa per il browser (8,5 MB → ~2,6 MB)
+const gzPath = `${dbPath}.gz`;
+fs.writeFileSync(gzPath, zlib.gzipSync(fs.readFileSync(dbPath), { level: 9 }));
+const gzSize = fs.statSync(gzPath).size;
 const pmtilesSize = fs.statSync(pmtilesPath).size;
 
 // copia la mappa in public/data
@@ -353,7 +358,7 @@ const entry = {
   id,
   nome,
   bbox,
-  addr: `data/addr-${id}.sqlite`,
+  addr: `data/addr-${id}.sqlite.gz`,
   map: `data/${mapName}`,
   minzoom: header.minZoom,
   maxzoom: header.maxZoom,
@@ -397,6 +402,6 @@ const sample = picked.slice(0, 30).map((r, i) => ({
 }));
 fs.writeFileSync(path.join(outDir, 'prova-30.json'), JSON.stringify({ comune: sampleCity, righe: sample }, null, 2) + '\n');
 
-console.log(`scritto ${path.relative(ROOT, dbPath)} (${(sqliteSize / 1024 / 1024).toFixed(2)} MB) e ${mapName} (${(pmtilesSize / 1024 / 1024).toFixed(2)} MB)`);
+console.log(`scritto ${path.relative(ROOT, dbPath)} (${(sqliteSize / 1024 / 1024).toFixed(2)} MB, gz ${(gzSize / 1024 / 1024).toFixed(2)} MB) e ${mapName} (${(pmtilesSize / 1024 / 1024).toFixed(2)} MB)`);
 console.log(`manifest: ${path.relative(ROOT, manifestPath)} · regione ${id} · build ${buildDate}`);
 console.log(`tabella prova: public/data/prova-30.json (${sample.length} indirizzi di ${sampleCity})`);

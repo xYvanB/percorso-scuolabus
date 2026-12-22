@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import Istruzioni from '../components/Istruzioni.astro';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 <Base title="Ottimizzatore di percorsi scuolabus nel browser">
@@ -10,17 +11,25 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       calcoli andata e ritorno su più scuolabus e stampi il foglio di marcia per l'autista.
       Tutto nel browser: nessun upload, nessun account.
     </p>
-    <p><a class="btn" href={`${base}/app/`}>Apri l'app</a></p>
+    <p class="row">
+      <a class="btn" href={`${base}/app/`}>Apri l'app</a>
+      <a class="btn secondary" href={`${base}/docs/`}>Guida</a>
+      <a class="btn secondary" href={`${base}/playground/`}>Playground geocoding</a>
+      <a class="btn secondary" href={`${base}/dati/biella/`}>Dataset di esempio</a>
+    </p>
   </section>
   <section class="card">
     <h2>Come funziona</h2>
-    <ol>
-      <li><strong>Importa</strong> un file .xlsx/.xls/.csv (anteprima e mappatura colonne guidata).</li>
-      <li><strong>Geocodifica</strong> gli indirizzi con l'indice civici locale della tua area; correggi a mano i dubbi sulla mappa.</li>
-      <li><strong>Configura</strong> scuolabus (posti, carrozzine, accompagnatore), scuola e orari.</li>
-      <li><strong>Calcola</strong> andata e ritorno: prima i veicoli minimi, poi km o tempo minimi.</li>
-      <li><strong>Stampa</strong> il foglio di marcia e scarica l'Excel.</li>
-    </ol>
+    <Istruzioni />
+  </section>
+  <section class="card">
+    <h2>Cosa trovi</h2>
+    <ul>
+      <li><strong>Geocoding locale</strong>: SQLite + FTS5 in WASM (sql.js), soglie 0,85 / 0,55, correzioni a mano anche cliccando sulla mappa.</li>
+      <li><strong>Solver euristico deterministico</strong>: veicoli minimi, poi km o tempo; capacità posti + carrozzine; tempo massimo a bordo; non serviti sempre motivati.</li>
+      <li><strong>Mappa offline</strong>: MapLibre GL + PMTiles z0–15, percorsi colorati e tappe numerate, service worker per l'uso senza rete.</li>
+      <li><strong>Foglio di marcia A4</strong> per autista (print CSS), Excel per veicolo, scenario JSON riapribile.</li>
+    </ul>
   </section>
   <section class="card">
     <h2>Privacy per costruzione</h2>

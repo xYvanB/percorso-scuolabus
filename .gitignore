@@ -10,3 +10,4 @@ test-results/
 public/data/*.pmtiles
 public/data/*.sqlite
 public/data/*.sqlite-journal
+public/data/*.sqlite.gz

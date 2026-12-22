@@ -28,6 +28,7 @@ const nav = [
     {import.meta.env.PROD && <script is:inline src={`${base}/register-sw.js`} />}
   </head>
   <body>
+    <a class="skip-link" href="#contenuto">Salta al contenuto</a>
     <header class="site-head">
       <div class="wrap">
         <a class="brand" href={`${base}/`}>🚌 Percorso Scuolabus</a>
@@ -38,7 +39,7 @@ const nav = [
         </nav>
       </div>
     </header>
-    <main>
+    <main id="contenuto">
       <div class="wrap">
         <slot />
       </div>
