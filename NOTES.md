@@ -523,11 +523,16 @@ Obiettivo: chi apre il sito trova mappa e indirizzi già scaricati (niente attes
 Obiettivo: repo presentabile come pubblico, licenza **EUPL-1.2** (scelta da Yvan tra EUPL e AGPL-3.0: copyleft,
 testo ufficiale in italiano, familiare alla PA).
 
-- **Licenza**: `LICENSE` = avviso «Licensed under the EUPL» + testo ufficiale inglese (EUPL v1.2);
-  `EUPL-1.2-IT.txt` = versione ufficiale italiana («Concesso in licenza a norma dell'EUPL»), copia identica servita in
-  `public/licenses/EUPL-1.2-IT.txt` (un test in `repo.test.ts` la confronta). `package.json` → `EUPL-1.2`.
-  `NOTICE` riscritto: codice EUPL · dataset ODbL (non EUPL: «chi li ripubblica» lo deve sapere) · librerie con
+- **Licenza**: `LICENSE` = **testo ufficiale EUPL v1.2 puro** (niente intestazione: vedi sotto);
+  `EUPL-1.2-IT.txt` = versione ufficiale italiana («Concesso in licenza a norma dell'EUPL»), copia identica servita
+  in `public/licenses/EUPL-1.2-IT.txt` (un test in `repo.test.ts` la confronta). Avviso di licenza e copyright
+  («Licensed under the EUPL» · © 2026 Yvan) in testa a `NOTICE` + README. `package.json` → `EUPL-1.2`.
+  `NOTICE` riscritto: avviso EUPL · dataset ODbL (non EUPL: «chi li ripubblica» lo deve sapere) · librerie con
   versione e file · font OFL. Piede del sito: «Licenza EUPL-1.2 · dati e mappa ODbL».
+  **Trappola GitHub**: con l'intestazione («Copyright… Licensed under the EUPL» + riga `---`) sopra il testo,
+  `license` dell'API restava `NOASSERTION`/Other (Dice 0,989 sotto soglia); con il solo testo ufficiale (Dice 1,0)
+  → `EUPL-1.2`. In più il file italiano si chiama `EUPL-1.2-IT.txt` e non `LICENSE.it`: `LICENSE.<ext>` è un nome
+  che licensee conta come secondo file di licenza. Morale: in `LICENSE` solo il testo, l'avviso altrove.
 - **Testi di terzi in `dist/`**: `public/licenses/*.txt` (ODbL 1.0, OFL 1.1 Noto Sans, BSD-3 di MapLibre/PMTiles/
   pbf/vector-tile/Protomaps basemaps, MIT sql.js e React, Apache-2.0 SheetJS) + pagina **`/licenze/`**
   (`src/pages/licenze.astro`) che li linka; `site.spec.ts` controlla anche `/licenze/`, `/docs/dati/`,
