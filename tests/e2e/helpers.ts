@@ -1,19 +1,12 @@
 import { expect, type Page } from '@playwright/test';
 
-export const DATASET_ORIGINS = [
-  'https://github.com',
-  'https://objects.githubusercontent.com',
-  'https://release-assets.githubusercontent.com',
-];
-
-/** Raccoglie richieste verso origini esterne (tranne i dataset ammessi dal manifest). */
+/** Raccoglie richieste verso origini esterne (i dataset sono tutti sulla stessa origine). */
 export function trackExternal(page: Page): string[] {
   const external: string[] = [];
   page.on('request', (r) => {
     const u = new URL(r.url());
     if (u.protocol === 'blob:' || u.protocol === 'data:') return;
     if (u.origin === 'http://localhost:4321') return;
-    if (DATASET_ORIGINS.includes(u.origin)) return;
     external.push(r.url());
   });
   return external;

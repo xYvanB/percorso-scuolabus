@@ -1,16 +1,13 @@
-// Origini ammesse per i dataset (asset delle release GitHub). Unica eccezione a connect-src 'self'.
-export const DATASET_ORIGINS = [
-  'https://github.com',
-  'https://objects.githubusercontent.com',
-  'https://release-assets.githubusercontent.com',
-];
-
 // Direttive CSP (Astro aggiunge script-src/style-src con gli hash degli script inline).
+// I dataset stanno su public/data (stessa origine): connect-src resta 'self'.
 export const CSP_DIRECTIVES = [
   "default-src 'self'",
   "img-src 'self' data: blob:",
   "worker-src 'self' blob:",
-  `connect-src 'self' ${DATASET_ORIGINS.join(' ')}`,
+  "connect-src 'self'",
+  "base-uri 'none'",
+  "object-src 'none'",
+  "form-action 'self'",
 ];
 
 export const STYLE_RESOURCES = ["'self'", "'unsafe-inline'"];

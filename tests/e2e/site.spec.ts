@@ -15,6 +15,10 @@ test('tutte le pagine: zero richieste esterne, CSP presente, nessun errore conso
     expect(csp).toContain("style-src 'self' 'unsafe-inline'");
     expect(csp).toContain("worker-src 'self' blob:");
     expect(csp).toContain("connect-src 'self'");
+    expect(csp).toContain("base-uri 'none'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("form-action 'self'");
+    expect(csp).not.toContain('github.com');
     const h1 = await page.locator('h1').count();
     expect(h1, `h1 in ${path}`).toBeGreaterThan(0);
     const lang = await page.locator('html').getAttribute('lang');

@@ -24,7 +24,6 @@ describe('igiene del repository', () => {
       const lines = fs.readFileSync(f, 'utf8').split(/\r?\n/);
       lines.forEach((line, i) => {
         if (!/https?:\/\//.test(line)) return;
-        if (rel === 'src/core/csp.mjs') return; // origini dataset ammesse in connect-src
         if (line.includes('https://www.openstreetmap.org/copyright')) return; // link di attribuzione
         offenders.push(`${rel}:${i + 1}: ${line.trim().slice(0, 80)}`);
       });

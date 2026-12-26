@@ -1,0 +1,5 @@
+# Header HTTP per hosting statici che leggono _headers (Netlify, Cloudflare Pages, ecc.).
+# frame-ancestors non funziona nella CSP in <meta>: va inviato come header HTTP.
+/*
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY
