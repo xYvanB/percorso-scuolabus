@@ -34,6 +34,13 @@ test('flusso completo con CSV di 40 bambini: geocode, solve, mappa, correzione, 
   // tappe numerate sulla mappa
   await expect(page.locator('.map-marker-stop').first()).toBeVisible();
   expect(await page.locator('.map-marker-stop').count()).toBeGreaterThanOrEqual(20);
+  // crediti della mappa: link veri, non solo testo (OSM + ESA WorldCover)
+  await expect(
+    page.locator('.maplibregl-ctrl-attrib a[href="https://www.openstreetmap.org/copyright"]').first(),
+  ).toBeVisible();
+  await expect(
+    page.locator('.maplibregl-ctrl-attrib a[href="https://esa-worldcover.org"]').first(),
+  ).toHaveCount(1);
 
   // direzione ritorno
   await page.getByRole('button', { name: 'Ritorno', exact: true }).click();

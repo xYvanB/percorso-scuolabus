@@ -597,4 +597,4 @@ testo ufficiale in italiano, familiare alla PA).
 - **`CODE_OF_CONDUCT.md`** breve e originale (EUPL, niente Contributor Covenant da attribuire), link in
   `CONTRIBUTING.md` e README.
 - **Cronologia MIT**: nota in README — i commit fino al 22/12 erano MIT, EUPL dal 26/12; nessun rewrite.
-- **Verifica**: `tsc` pulito · vitest **96/96** · Playwright **18/18** · build 13 pagine.
+- **Verifica**: `tsc` pulito · vitest **96/96** · Playwright **18/18** (flow.spec controlla anche che i crediti mappa siano <a> veri) · build 13 pagine.
