@@ -5,13 +5,13 @@ import {
   NavigationControl,
   addProtocol,
   setWorkerUrl,
-  type StyleSpecification,
   type GeoJSONSource,
   type MapMouseEvent,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { Protocol } from 'pmtiles';
 import type { LatLon } from '../core/types';
+import { basemapStyle } from './basemapStyle';
 
 let protocolAdded = false;
 let workerUrlSet = false;
@@ -28,6 +28,10 @@ export interface MapMarker {
 export interface MapViewProps {
   /** URL (già risolto) del pmtiles dell'area */
   mapUrl: string;
+  /** più mappe di aree diverse da mostrare insieme (se presente vince su mapUrl) */
+  mapUrls?: string[];
+  /** bbox di ogni archivio (stesso ordine di mapUrls) */
+  mapBounds?: [number, number, number, number][];
   bbox?: [number, number, number, number];
   minzoom?: number;
   maxzoom?: number;
@@ -45,200 +49,10 @@ export interface MapViewProps {
   ariaLabel?: string;
 }
 
-const ROAD_FONT = ['Noto Sans Regular'];
-const PLACE_FONT = ['Noto Sans Italic'];
-
-function basemapStyle(
-  absMapUrl: string,
-  glyphsUrl: string,
-  bbox: [number, number, number, number] | undefined,
-  minzoom: number,
-  maxzoom: number,
-): StyleSpecification {
-  // tiles espliciti + minzoom/maxzoom: niente TileJSON via protocollo (con MapLibre 6 il source url non veniva caricato)
-  return {
-    version: 8,
-    glyphs: glyphsUrl,
-    sources: {
-      pm: {
-        type: 'vector',
-        tiles: [`pmtiles://${absMapUrl}/{z}/{x}/{y}`],
-        minzoom,
-        maxzoom,
-        bounds: bbox,
-        attribution: '© OpenStreetMap contributors · Protomaps',
-      },
-    },
-    layers: [
-      { id: 'bg', type: 'background', paint: { 'background-color': '#f3f6f1' } },
-      {
-        id: 'earth',
-        type: 'fill',
-        source: 'pm',
-        'source-layer': 'earth',
-        paint: { 'fill-color': '#edf2e3' },
-      },
-      {
-        id: 'landuse',
-        type: 'fill',
-        source: 'pm',
-        'source-layer': 'landuse',
-        paint: { 'fill-color': '#e4eddb', 'fill-opacity': 0.55 },
-      },
-      {
-        id: 'water',
-        type: 'fill',
-        source: 'pm',
-        'source-layer': 'water',
-        paint: { 'fill-color': '#bcdcf0' },
-      },
-      {
-        id: 'buildings',
-        type: 'fill',
-        source: 'pm',
-        'source-layer': 'buildings',
-        minzoom: 14,
-        filter: ['==', ['get', 'kind'], 'building'],
-        paint: { 'fill-color': '#ddd8cf', 'fill-opacity': 0.85 },
-      },
-      {
-        id: 'road-minor',
-        type: 'line',
-        source: 'pm',
-        'source-layer': 'roads',
-        filter: ['match', ['get', 'kind'], ['minor_road', 'service'], true, false],
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': '#ffffff',
-          'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 11, 0.8, 15, 4, 18, 14],
-        },
-      },
-      {
-        id: 'road-medium',
-        type: 'line',
-        source: 'pm',
-        'source-layer': 'roads',
-        filter: ['==', ['get', 'kind'], 'medium_road'],
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': '#f3efe4',
-          'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 10, 1.2, 15, 6, 18, 20],
-        },
-      },
-      {
-        id: 'road-major',
-        type: 'line',
-        source: 'pm',
-        'source-layer': 'roads',
-        filter: ['match', ['get', 'kind'], ['major_road', 'highway'], true, false],
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': '#f0d184',
-          'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 9, 1.5, 14, 7, 18, 26],
-        },
-      },
-      // ---- etichette strade principali ----
-      {
-        id: 'road-labels-major',
-        type: 'symbol',
-        source: 'pm',
-        'source-layer': 'roads',
-        minzoom: 11,
-        filter: [
-          'all',
-          ['has', 'name'],
-          ['match', ['get', 'kind'], ['highway', 'major_road', 'medium_road'], true, false],
-        ],
-        layout: {
-          'symbol-placement': 'line',
-          'text-field': ['coalesce', ['get', 'name:it'], ['get', 'name'], ''],
-          'text-font': ROAD_FONT,
-          'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10.5, 13, 12, 16, 14],
-          'text-max-angle': 180,
-          'symbol-spacing': 180,
-          'text-padding': 1,
-          'text-rotation-alignment': 'map',
-          'text-pitch-alignment': 'map',
-        },
-        paint: {
-          'text-color': '#3f3f46',
-          'text-halo-color': 'rgba(255,255,255,0.95)',
-          'text-halo-width': 1.5,
-        },
-      },
-      // ---- etichette strade secondarie (solo da vicino) ----
-      {
-        id: 'road-labels-minor',
-        type: 'symbol',
-        source: 'pm',
-        'source-layer': 'roads',
-        minzoom: 13,
-        filter: [
-          'all',
-          ['has', 'name'],
-          ['match', ['get', 'kind'], ['minor_road', 'service'], true, false],
-        ],
-        layout: {
-          'symbol-placement': 'line',
-          'text-field': ['coalesce', ['get', 'name:it'], ['get', 'name'], ''],
-          'text-font': ROAD_FONT,
-          'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10, 17, 12.5],
-          'text-max-angle': 180,
-          'symbol-spacing': 140,
-          'text-padding': 1,
-          'text-rotation-alignment': 'map',
-          'text-pitch-alignment': 'map',
-        },
-        paint: {
-          'text-color': '#52525b',
-          'text-halo-color': 'rgba(255,255,255,0.95)',
-          'text-halo-width': 1.4,
-        },
-      },
-      // ---- etichette luoghi (comuni, frazioni, località) ----
-      {
-        id: 'place-labels',
-        type: 'symbol',
-        source: 'pm',
-        'source-layer': 'places',
-        minzoom: 9,
-        filter: [
-          'all',
-          ['has', 'name'],
-          ['match', ['get', 'kind_detail'], ['isolated_dwelling', 'farm', 'neighbourhood', 'quarter', 'suburb'], false, true],
-        ],
-        layout: {
-          'text-field': ['coalesce', ['get', 'name:it'], ['get', 'name'], ''],
-          'text-font': PLACE_FONT,
-          'text-size': [
-            'match',
-            ['get', 'kind_detail'],
-            ['city'],
-            17,
-            ['town'],
-            15,
-            ['village'],
-            13.5,
-            ['hamlet'],
-            12.5,
-            11.5,
-          ],
-          'text-max-width': 8,
-          'text-padding': 4,
-          'text-allow-overlap': false,
-        },
-        paint: {
-          'text-color': '#1f2937',
-          'text-halo-color': 'rgba(255,255,255,0.92)',
-          'text-halo-width': 1.8,
-        },
-      },
-    ],
-  };
-}
-
 export default function MapView({
   mapUrl,
+  mapUrls,
+  mapBounds,
   bbox,
   minzoom = 0,
   maxzoom = 15,
@@ -293,12 +107,13 @@ export default function MapView({
       setWorkerUrl(new URL(`${base}maplibre-gl-worker.mjs`, window.location.href).href);
       workerUrlSet = true;
     }
-    const abs = new URL(mapUrl, window.location.href).href;
+    const urls = mapUrls && mapUrls.length ? mapUrls : [mapUrl];
+    const absList = urls.map((u) => new URL(u, window.location.href).href);
     const base = import.meta.env.BASE_URL || '/';
     const glyphsUrl = `${window.location.origin}${base.endsWith('/') ? base : `${base}/`}fonts/{fontstack}/{range}.pbf`;
     const map = new MlMap({
       container: container.current,
-      style: basemapStyle(abs, glyphsUrl, bbox, minzoom, maxzoom),
+      style: basemapStyle(absList, mapBounds ?? [], glyphsUrl, bbox, minzoom, maxzoom),
       center: bbox ? [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2] : [10.3157, 44.5824],
       zoom: bbox ? 10.5 : 12,
       minZoom: 10,
@@ -392,7 +207,7 @@ export default function MapView({
       mapRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapUrl]);
+  }, [(mapUrls && mapUrls.length ? mapUrls.join('|') : mapUrl)]);
 
   // aggiorna overlay GeoJSON
   useEffect(() => {
