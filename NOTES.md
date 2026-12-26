@@ -598,3 +598,31 @@ testo ufficiale in italiano, familiare alla PA).
   `CONTRIBUTING.md` e README.
 - **Cronologia MIT**: nota in README — i commit fino al 22/12 erano MIT, EUPL dal 26/12; nessun rewrite.
 - **Verifica**: `tsc` pulito · vitest **96/96** · Playwright **18/18** (flow.spec controlla anche che i crediti mappa siano <a> veri) · build 13 pagine.
+
+## 2026-12-26 — di nuovo online: https://xyvanb.github.io/percorso-scuolabus
+
+- **Perché torna**: il repo ora è pubblico (Pages gratis solo su repo pubblico), quindi
+  `.github/workflows/pages.yml` è tornato con le action aggiornate (checkout/setup-node v7,
+  upload-pages-artifact/deploy-pages v5) e con `npm run data:verify` prima della build: se la release `data`
+  non combacia con `public/data/regions.json` il deploy si ferma invece di pubblicare un sito che non trova i
+  dataset. `gh release download` senza `|| true`: se la release non si scarica, niente build a metà.
+- **Pages**: abilitato via API con `build_type=workflow` (Settings → Pages → Source = GitHub Actions, HTTPS
+  forzato). L'artefatto è servito così com'è: niente Jekyll → `_astro/` va bene e `.nojekyll` non serve (ma non
+  tornare a «Deploy from branch»). Range sui `.pmtiles` verificate live (206 da Fastly); `*.sqlite.gz` arriva
+  come `application/gzip` senza `Content-Encoding` → `geocoder.ts` guarda i byte magici e decomprime lo stesso.
+- **Bug visto solo con la base vera** (`/percorso-scuolabus`, senza slash finale, com'è in CI):
+  `MapView.tsx` faceva `${base}maplibre-gl-worker.mjs` → `/percorso-scuolabusmaplibre-gl-worker.mjs` 404 →
+  MapLibre senza worker, mappa senza tile, solve fermo a «Leggo strade e incroci dalla mappa…». In locale con
+  `base='/'` non si vedeva. Ora `assetUrl(rel, base)` in `regions.ts` mette lo slash (la usa anche `dataUrl`),
+  `MapView` la usa per il worker, e `regions.test.ts` copre base con/senza slash + base radice.
+- **Licenze/privacy**: nessun cambio di licenza — il sito è la stessa opera EUPL-1.2 (piè di pagina con link al
+  sorgente, art. 5) e i dataset restano ODbL con attribuzione in footer/stampa/Excel/`/dati/<id>/`. Solo il
+  punto 2 di `privacy.astro` ora dice chi è l'hosting (GitHub Pages, GitHub Inc.): sempre 10 `<li>`.
+- **README / data-build**: URL del sito in testa; sezione Pubblicazione riscritta (workflow, niente Jekyll,
+  `public/_headers` ignorato da Pages → `frame-ancestors`/`X-Frame-Options` restano solo su Netlify/Cloudflare,
+  `localStorage` per origine non per cartella).
+- **Verifica**: `tsc` pulito · vitest **100/100** · Playwright site.spec 6/6 · build con
+  `BASE_PATH=/percorso-scuolabus` provata in locale (7 pagine, zero errori/404, SW con scope
+  `/percorso-scuolabus/`) · deploy Actions verde · live: playground 30/30 entro 80 m, `/app` 40/40 →
+  «2 veicoli usati · 62,2 km · 1 h 49 min · 0 bambini non serviti», zero richieste esterne, zero errori console,
+  badge «Dati offline pronti», `curl` 206 sulle Range.
