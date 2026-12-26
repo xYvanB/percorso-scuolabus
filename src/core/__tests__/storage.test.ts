@@ -83,6 +83,37 @@ describe('storage: nessun dato personale in cache condivise', () => {
     }
   });
 
+  it('i preset vecchi con nomi nelle intestazioni vengono ripuliti alla lettura', () => {
+    // preset salvato prima di presetHeaders(): le intestazioni sono quelle grezze del file
+    localStorage.setItem(
+      'scuolabus.mappings',
+      JSON.stringify({
+        Vecchio: { headers: ['ROSSI MARIO', 'Via', 'Comune'], mapping: { nome: 0, via: 1, comune: 2 } },
+        Riconosciuto: { headers: [' Nome ', 'Via'], mapping: { nome: 0, via: 1 } },
+        Rotto: 'boh',
+      }),
+    );
+    const all = loadMappingPresets();
+    expect(Object.keys(all).sort()).toEqual(['Riconosciuto', 'Vecchio']);
+    expect(all.Vecchio.headers).toEqual(['Colonna 1', 'Via', 'Comune']);
+    expect(all.Vecchio.mapping).toEqual({ nome: 0, via: 1, comune: 2 });
+    expect(all.Riconosciuto.headers).toEqual(['Nome', 'Via']);
+    // la versione ripulita è già in localStorage: i nomi non restano lì
+    const raw = localStorage.getItem('scuolabus.mappings')!;
+    expect(raw).not.toMatch(/ROSSI|MARIO/);
+    // e rileggere non cambia più nulla (idempotente)
+    const again = loadMappingPresets();
+    expect(again).toEqual(all);
+    expect(localStorage.getItem('scuolabus.mappings')).toBe(raw);
+  });
+
+  it('anche saveMappingPreset ripulisce le intestazioni', () => {
+    saveMappingPreset('Grezzo', ['Mario Rossi', 'Via'], { nome: 0, via: 1 });
+    const raw = localStorage.getItem('scuolabus.mappings')!;
+    expect(raw).not.toContain('Mario');
+    expect(loadMappingPresets().Grezzo.headers).toEqual(['Colonna 1', 'Via']);
+  });
+
   it('la bozza legacy viene rimossa all’avvio e «cancella tutti i dati locali» svuota scuolabus.*', () => {
     localStorage.setItem('scuolabus.bozza', JSON.stringify({ stops: [{ label: 'Via Prova 12' }] }));
     localStorage.setItem('altro', 'resta');

@@ -1,6 +1,7 @@
 // Persistenza locale: configurazione, mappature, cache geocoding (solo coordinate), scenari.
 // Nessun nome bambino viene scritto in localStorage/IndexedDB.
 import { norm, normNum } from './norm.mjs';
+import { presetHeaders } from './importer';
 import type { School, SolveParams, Vehicle } from './types';
 import type { Mapping } from './importer';
 
@@ -183,13 +184,38 @@ export function saveConfig(cfg: StoredConfig): void {
 // ---- preset di mappatura colonne ----
 export type MappingPresets = Record<string, { headers: string[]; mapping: Mapping }>;
 
+/**
+ * Rilegge i preset ripulendo le intestazioni: quelle non riconosciute diventano «Colonna N».
+ * Serve anche per i preset salvati prima della correzione (in `scuolabus.mappings` possono
+ * essere rimasti dei nomi): se qualcosa cambia, la versione ripulita viene riscritta subito.
+ */
 export function loadMappingPresets(): MappingPresets {
-  return readJson<MappingPresets>(K.mappings, {});
+  const raw = readJson<unknown>(K.mappings, {});
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    if (raw !== null) remove(K.mappings);
+    return {};
+  }
+  const out: MappingPresets = {};
+  let dirty = false;
+  for (const [name, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      dirty = true;
+      continue;
+    }
+    const p = value as Partial<{ headers: unknown; mapping: unknown }>;
+    const headers = Array.isArray(p.headers) ? p.headers.map((h) => (typeof h === 'string' ? h : String(h ?? ''))) : [];
+    const clean = presetHeaders(headers);
+    if (!Array.isArray(p.headers) || clean.some((h, i) => h !== headers[i])) dirty = true;
+    const mapping = p.mapping && typeof p.mapping === 'object' && !Array.isArray(p.mapping) ? (p.mapping as Mapping) : {};
+    out[name] = { headers: clean, mapping };
+  }
+  if (dirty) writeJson(K.mappings, out);
+  return out;
 }
 
 export function saveMappingPreset(name: string, headers: string[], mapping: Mapping): MappingPresets {
   const all = loadMappingPresets();
-  all[name] = { headers, mapping };
+  all[name] = { headers: presetHeaders(headers), mapping };
   writeJson(K.mappings, all);
   return all;
 }
