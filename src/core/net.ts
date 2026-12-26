@@ -603,21 +603,36 @@ export async function buildGraphFromPmtiles(
   bbox: BBox,
   opts: { onProgress?: (p: NetProgress) => void; expandM?: number; signal?: AbortSignal } = {},
 ): Promise<Graph> {
+  return buildGraphFromPmtilesList([pm], bbox, opts);
+}
+
+/** Come buildGraphFromPmtiles ma su più archivi (aree diverse): le tile si sommano, i doppioni si scartano. */
+export async function buildGraphFromPmtilesList(
+  pms: PMTiles[],
+  bbox: BBox,
+  opts: { onProgress?: (p: NetProgress) => void; expandM?: number; signal?: AbortSignal } = {},
+): Promise<Graph> {
   const b = expandBBox(bbox, opts.expandM ?? 3000);
   const x0 = lon2x(b[0]), x1 = lon2x(b[2]);
   const y0 = lat2y(b[3]), y1 = lat2y(b[1]);
   const total = (x1 - x0 + 1) * (y1 - y0 + 1);
   const segs: RoadSeg[] = [];
+  const seen = new Set<string>();
   let done = 0;
   for (let x = x0; x <= x1; x++) {
     for (let y = y0; y <= y1; y++) {
-      if (opts.signal?.aborted) throw new DOMException('annullato', 'AbortError');
-      const tile = await pm.getZxy(ZOOM, x, y, opts.signal);
-      if (tile?.data) {
-        try {
-          segs.push(...decodeRoadsTile(tile.data, ZOOM, x, y));
-        } catch {
-          /* tile corrotta: ignora */
+      for (const pm of pms) {
+        if (opts.signal?.aborted) throw new DOMException('annullato', 'AbortError');
+        const tk = x + '/' + y;
+        if (seen.has(tk)) continue;
+        const tile = await pm.getZxy(ZOOM, x, y, opts.signal);
+        if (tile?.data) {
+          seen.add(tk);
+          try {
+            segs.push(...decodeRoadsTile(tile.data, ZOOM, x, y));
+          } catch {
+            /* tile corrotta: ignora */
+          }
         }
       }
       done++;
@@ -641,6 +656,18 @@ export async function loadGraphFromUrl(
   return buildGraphFromPmtiles(pm, bbox, opts);
 }
 
+/** Carica il grafo stradale da più PMTiles (aree selezionate) e lo unisce in un unico grafo. */
+export async function loadGraphFromUrls(
+  urls: string[],
+  bbox: BBox,
+  opts: { onProgress?: (p: NetProgress) => void; expandM?: number; signal?: AbortSignal } = {},
+): Promise<Graph> {
+  if (!urls.length) throw new Error('nessuna mappa disponibile');
+  if (urls.length === 1) return loadGraphFromUrl(urls[0], bbox, opts);
+  const pms = urls.map((u) => new PMTiles(new FetchSource(u)));
+  return buildGraphFromPmtilesList(pms, bbox, opts);
+}
+
 /** Come loadGraphFromUrl ma da un file locale (Node / test). */
 export async function loadGraphFromFile(
   bytes: Uint8Array,
@@ -654,7 +681,9 @@ export async function loadGraphFromFile(
 
 // ---- sessione worker: carica il grafo una volta, poi matrix e paths ----
 export interface NetSessionOptions {
-  mapUrl: string;
+  mapUrl?: string;
+  /** più mappe (una per area): le tile vengono unite nello stesso grafo */
+  mapUrls?: string[];
   bbox: BBox;
   onProgress?: (p: NetProgress) => void;
   signal?: AbortSignal;
@@ -726,7 +755,8 @@ export class NetSession {
       }
     };
     this.onProgress?.({ phase: 'tiles', done: 0, total: 1 });
-    this.worker.postMessage({ type: 'load', url: opts.mapUrl, bbox: opts.bbox });
+    const urls = opts.mapUrls?.length ? opts.mapUrls : opts.mapUrl ? [opts.mapUrl] : [];
+    this.worker.postMessage({ type: 'load', urls, bbox: opts.bbox });
   }
 
   private request<T>(msg: Record<string, unknown>, transfer: Transferable[] = []): Promise<T> {

@@ -1,6 +1,6 @@
 // Worker del grafo stradale: carica le tile PMTiles (range requests stessa origine), calcola matrice e
 // geometrie dei percorsi (Dijkstra con predecessori) riusando lo stesso grafo.
-import { loadGraphFromUrl, matrix, computePaths, type BBox, type Graph, type NetProgress, type Snap } from './net';
+import { loadGraphFromUrls, matrix, computePaths, type BBox, type Graph, type NetProgress, type Snap } from './net';
 
 let graph: Graph | null = null;
 let snaps: (Snap | null)[] = [];
@@ -8,7 +8,8 @@ let abort: AbortController | null = null;
 
 interface LoadMsg {
   type: 'load';
-  url: string;
+  url?: string;
+  urls?: string[];
   bbox: BBox;
 }
 interface MatrixMsg {
@@ -36,7 +37,8 @@ self.onmessage = async (ev: MessageEvent<InMsg>) => {
     }
     if (msg.type === 'load') {
       abort = new AbortController();
-      graph = await loadGraphFromUrl(msg.url, msg.bbox, { signal: abort.signal, onProgress: progress });
+      const urls = msg.urls?.length ? msg.urls : msg.url ? [msg.url] : [];
+      graph = await loadGraphFromUrls(urls, msg.bbox, { signal: abort.signal, onProgress: progress });
       post({ type: 'ready', nodes: graph.n });
       return;
     }
