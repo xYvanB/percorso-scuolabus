@@ -102,10 +102,51 @@ describe('scenario JSON', () => {
     expect(back).toEqual(sc);
     expect(back.kids[0].nome).toBe('Mario Rossi');
   });
+
+  it('salva e riapre aree multiple e tappe finte', () => {
+    const sc: Scenario = {
+      ...makeScenario(),
+      regionIds: ['neviano', 'traversetolo'],
+      fakeStops: [{ id: 'f1', label: 'Incrocio stretto', lat: 45.501, lon: 8.001 }],
+    };
+    const back = parseScenario(scenarioJson(sc));
+    expect(back.regionIds).toEqual(['neviano', 'traversetolo']);
+    expect(back.fakeStops).toEqual(sc.fakeStops);
+    // senza tappe finte il campo resta assente; uno scenario vecchio senza regionIds resta valido
+    expect(parseScenario(scenarioJson(makeScenario())).fakeStops).toBeUndefined();
+    // tappa finta malformata o fuori area → errore chiaro
+    expect(() => parseScenario(JSON.stringify({ ...sc, fakeStops: [{ id: 'f1', lat: 'x', lon: 8 }] }))).toThrow(/tappa finta 1/);
+    expect(() =>
+      parseScenario(scenarioJson(sc), { bbox: [7.9, 45.4, 8.1, 45.6], areaName: 'Prova' }),
+    ).not.toThrow();
+    expect(() =>
+      parseScenario(scenarioJson({ ...sc, fakeStops: [{ id: 'f1', label: 'x', lat: 46, lon: 8 }] }), { bbox: [7.9, 45.4, 8.1, 45.6] }),
+    ).toThrow(/fuori dall'area/);
+  });
   it('rifiuta file non validi con messaggi chiari', () => {
     expect(() => parseScenario('non json')).toThrow(/JSON valido/);
     expect(() => parseScenario(JSON.stringify({ versione: 2 }))).toThrow(/versione/);
     expect(() => parseScenario(JSON.stringify({ versione: 1 }))).toThrow(/scuola/);
+  });
+
+  it('valida tipi, intervalli, veicoli e coordinate entro l’area', () => {
+    const sc = makeScenario();
+    expect(() => parseScenario(JSON.stringify({ ...sc, vehicles: [{ id: 'v1', name: 'Bus' }] }))).toThrow(/veicolo 1/);
+    expect(() =>
+      parseScenario(JSON.stringify({ ...sc, vehicles: [{ ...sc.vehicles[0], seats: -5 }] })),
+    ).toThrow(/posti/);
+    expect(() => parseScenario(JSON.stringify({ ...sc, params: { ...sc.params, coef: 99 } }))).toThrow(/coef/);
+    expect(() => parseScenario(JSON.stringify({ ...sc, params: { ...sc.params, objective: 'altro' } }))).toThrow(/obiettivo/);
+    expect(() => parseScenario(JSON.stringify({ ...sc, kids: [{ ...sc.kids[0], wc: 'no' }] }))).toThrow(/bambino 1/);
+    expect(() => parseScenario(JSON.stringify({ ...sc, stops: [{ ...sc.stops[0], lon: undefined }] }))).toThrow(
+      /coordinate incomplete/,
+    );
+    // bbox [minLon, minLat, maxLon, maxLat]: scuola a (45.5, 8) fuori da un’area diversa
+    const bbox: [number, number, number, number] = [7.9, 45.4, 8.1, 45.6];
+    expect(() => parseScenario(scenarioJson(sc), { bbox, areaName: 'Prova' })).not.toThrow();
+    expect(() => parseScenario(scenarioJson({ ...sc, school: { ...sc.school, lat: 46 } }), { bbox })).toThrow(
+      /fuori dall'area/,
+    );
   });
 });
 

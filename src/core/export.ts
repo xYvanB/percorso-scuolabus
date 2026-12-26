@@ -1,77 +1,74 @@
 // Export: scenario JSON, Excel (un foglio per veicolo e direzione), download file.
 import * as XLSX from 'xlsx';
-import type { Direction, School, SolveParams, Vehicle } from './types';
+import type { Direction } from './types';
 import type { ScheduleResult } from './schedule';
 import type { DirResultsMap } from './print-types';
 import { fmtTime } from './format';
+import {
+  isRecord,
+  parseFakeStops,
+  parseKids,
+  parseLocks,
+  parseParams,
+  parseSchool,
+  parseStops,
+  parseVehicles,
+  type BBox,
+  type FakeStop,
+  type Scenario,
+  type ScenarioKid,
+  type ScenarioStop,
+} from './validate';
 
-export interface ScenarioStop {
-  key: string;
-  via: string;
-  civico: string;
-  cap: string;
-  comune: string;
-  lat?: number;
-  lon?: number;
-}
-
-export interface ScenarioKid {
-  id: string;
-  nome: string;
-  via: string;
-  civico: string;
-  cap: string;
-  comune: string;
-  usaAndata: boolean;
-  usaRitorno: boolean;
-  viaRitorno: string;
-  civicoRitorno: string;
-  capRitorno: string;
-  comuneRitorno: string;
-  wc: boolean;
-}
-
-export interface Scenario {
-  versione: 1;
-  creato: string;
-  regionId: string;
-  school: School;
-  vehicles: Vehicle[];
-  params: SolveParams;
-  stops: ScenarioStop[];
-  kids: ScenarioKid[];
-  locks: Record<Direction, Record<string, string>>;
-}
+export type { FakeStop, Scenario, ScenarioKid, ScenarioStop } from './validate';
 
 export function scenarioJson(s: Scenario): string {
   return JSON.stringify(s, null, 2);
 }
 
-export function parseScenario(text: string): Scenario {
+export interface ParseScenarioOptions {
+  /** bbox dell'area ([minLon, minLat, maxLon, maxLat]): le coordinate devono starci dentro. */
+  bbox?: BBox;
+  areaName?: string;
+}
+
+export function parseScenario(text: string, opts?: ParseScenarioOptions): Scenario {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
     throw new Error('il file non è un JSON valido');
   }
-  const s = raw as Partial<Scenario>;
-  if (!s || typeof s !== 'object') throw new Error('formato non riconosciuto');
-  if (s.versione !== 1) throw new Error('versione scenario non supportata');
-  if (!s.school || !Number.isFinite(s.school.lat) || !Number.isFinite(s.school.lon)) throw new Error('scuola mancante');
-  if (!Array.isArray(s.vehicles) || !s.vehicles.length) throw new Error('veicoli mancanti');
-  if (!Array.isArray(s.kids)) throw new Error('elenco bambini mancante');
-  if (!Array.isArray(s.stops)) throw new Error('elenco tappe mancante');
-  if (!s.params) throw new Error('parametri mancanti');
+  if (!isRecord(raw)) throw new Error('formato non riconosciuto');
+  if (raw.versione !== 1) throw new Error('versione scenario non supportata');
+  const school = parseSchool(raw.school, opts?.bbox, opts?.areaName);
+  const vehicles = parseVehicles(raw.vehicles, opts?.bbox, opts?.areaName);
+  const params = parseParams(raw.params);
+  if (!Array.isArray(raw.kids)) throw new Error('elenco bambini mancante');
+  if (!Array.isArray(raw.stops)) throw new Error('elenco tappe mancante');
+  const kids = parseKids(raw.kids);
+  const stops = parseStops(raw.stops, opts?.bbox, opts?.areaName);
+  const fakeStops = parseFakeStops(raw.fakeStops, opts?.bbox, opts?.areaName);
+  const locks = parseLocks(raw.locks);
+  if (raw.creato !== undefined && typeof raw.creato !== 'string') throw new Error('data di creazione non valida');
+  if (raw.regionId !== undefined && typeof raw.regionId !== 'string') throw new Error('area non valida');
+  if (raw.regionIds !== undefined) {
+    if (!Array.isArray(raw.regionIds) || raw.regionIds.some((x) => typeof x !== 'string')) throw new Error('aree non valide');
+  }
+  const regionIds = Array.isArray(raw.regionIds) && raw.regionIds.length ? (raw.regionIds as string[]) : undefined;
+  const regionId = raw.regionId || regionIds?.[0] || '';
   return {
     versione: 1,
-    creato: s.creato || new Date().toISOString(),
-    regionId: s.regionId || '',
-    school: s.school,
-    vehicles: s.vehicles,
-    params: s.params,
-    stops: s.stops,
-    kids: s.kids,
-    locks: s.locks || { andata: {}, ritorno: {} },
+    creato: raw.creato || new Date().toISOString(),
+    regionId,
+    ...(regionIds ? { regionIds } : {}),
+    school,
+    vehicles,
+    params,
+    stops,
+    ...(fakeStops.length ? { fakeStops } : {}),
+    kids,
+    locks,
   };
 }
 
