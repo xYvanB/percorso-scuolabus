@@ -155,6 +155,69 @@ describe('scenario cifrato (punto 20)', () => {
   });
 });
 
+describe('più fogli: risposta sulla prima riga foglio per foglio (fix 10)', () => {
+  function xlsxBuf(): ArrayBuffer {
+    const wb = XLSX.utils.book_new();
+    // foglio «Dubbio»: 3 righe senza intestazioni riconoscibili
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.aoa_to_sheet([
+        ['ROSSI MARIO', 'LOC. CASTELLO', 'BAZZANO'],
+        ['BIANCHI LUCIA', 'LOC. CASTELLO', 'BAZZANO'],
+        ['VERDI ANNA', 'LOC. COLLE', 'BAZZANO'],
+      ]),
+      'Dubbio',
+    );
+    // foglio «Chiaro»: prima riga già riconosciuta come titoli
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['nome', 'via', 'comune']]), 'Chiaro');
+    return XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+  }
+
+  it('la risposta «Sì, sono titoli» vale solo per il foglio su cui si è risposto', () => {
+    const buf = xlsxBuf();
+    const auto = readWorkbook(buf, 'fogli.xlsx');
+    const dubbioAuto = auto.sheets.find((s) => s.name === 'Dubbio')!;
+    expect(dubbioAuto.firstRowGuess).toBe('dubbio');
+    expect(dubbioAuto.headers).toEqual(['Colonna 1', 'Colonna 2', 'Colonna 3']);
+    expect(dubbioAuto.rows).toHaveLength(3); // la prima riga resta tra i dati
+
+    const wb = readWorkbook(buf, 'fogli.xlsx', { headers: { Dubbio: 'yes' } });
+    const d = wb.sheets.find((s) => s.name === 'Dubbio')!;
+    expect(d.headers).toEqual(['ROSSI MARIO', 'LOC. CASTELLO', 'BAZZANO']);
+    expect(d.rows).toHaveLength(2);
+    // l'altro foglio resta in automatico
+    const c = wb.sheets.find((s) => s.name === 'Chiaro')!;
+    expect(c.headers).toEqual(['nome', 'via', 'comune']);
+    expect(c.rows).toHaveLength(0);
+  });
+
+  it('la risposta «No, è già un bambino» vale solo per quel foglio', () => {
+    const buf = xlsxBuf();
+    const wb = readWorkbook(buf, 'fogli.xlsx', { headers: { Dubbio: 'no' } });
+    const d = wb.sheets.find((s) => s.name === 'Dubbio')!;
+    expect(d.headers).toEqual(['Colonna 1', 'Colonna 2', 'Colonna 3']);
+    expect(d.rows).toHaveLength(3);
+    expect(wb.sheets.find((s) => s.name === 'Chiaro')!.headers).toEqual(['nome', 'via', 'comune']);
+
+    // rispondendo sul foglio «Chiaro» il foglio dubbio resta com'era
+    const wb2 = readWorkbook(buf, 'fogli.xlsx', { headers: { Chiaro: 'no' } });
+    expect(wb2.sheets.find((s) => s.name === 'Chiaro')!.headers).toEqual(['Colonna 1', 'Colonna 2', 'Colonna 3']);
+    expect(wb2.sheets.find((s) => s.name === 'Chiaro')!.rows).toHaveLength(1);
+    const d2 = wb2.sheets.find((s) => s.name === 'Dubbio')!;
+    expect(d2.firstRowGuess).toBe('dubbio');
+    expect(d2.rows).toHaveLength(3);
+  });
+
+  it('con una mappa il foglio non nominato resta in automatico, con una stringa vale per tutti', () => {
+    const buf = xlsxBuf();
+    const wb = readWorkbook(buf, 'fogli.xlsx', { headers: { Altro: 'yes' } });
+    expect(wb.sheets.find((s) => s.name === 'Dubbio')!.rows).toHaveLength(3);
+    const tutti = readWorkbook(buf, 'fogli.xlsx', { headers: 'yes' });
+    expect(tutti.sheets.find((s) => s.name === 'Dubbio')!.rows).toHaveLength(2);
+    expect(tutti.sheets.find((s) => s.name === 'Chiaro')!.headers).toEqual(['nome', 'via', 'comune']);
+  });
+});
+
 describe('nomi su stampa ed Excel (punto 21)', () => {
   const kids = [
     { nome: 'Mario Rossi', wc: false },

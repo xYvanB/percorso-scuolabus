@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
+import * as XLSX from 'xlsx';
 import { importAndGeocode, solveFromConfig, trackErrors } from './helpers';
 
 function scenarioJson(extra: Record<string, unknown> = {}) {
@@ -88,6 +89,66 @@ test('prima riga dubbia: l’app chiede se sono titoli e il preset non salva nom
   await page.locator('#map-via').selectOption('1');
   await page.locator('#map-comune').selectOption('2');
   await expect(page.getByText('2 bambini validi')).toBeVisible();
+});
+
+test('file con più fogli: la domanda sulla prima riga vale solo per il foglio su cui si risponde', async ({ page }) => {
+  const errs = trackErrors(page);
+  const wb = XLSX.utils.book_new();
+  // «Chiaro» ha più righe: resta il primo foglio dopo il riordino
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([
+      ['nome', 'via', 'comune'],
+      ['Anna Verdi', 'Via Roma 1', 'Bazzano'],
+      ['Luca Neri', 'Via Roma 2', 'Bazzano'],
+      ['Sara Blu', 'Via Roma 3', 'Bazzano'],
+      ['Eva Rosa', 'Via Roma 4', 'Bazzano'],
+      ['Ugo Viola', 'Via Roma 5', 'Bazzano'],
+    ]),
+    'Chiaro',
+  );
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([
+      ['ROSSI MARIO', 'LOC. CASTELLO', 'BAZZANO'],
+      ['BIANCHI LUCIA', 'LOC. CASTELLO', 'BAZZANO'],
+    ]),
+    'Dubbio',
+  );
+  const path = test.info().outputPath('due-fogli.xlsx');
+  fs.writeFileSync(path, XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer);
+
+  await page.goto('/app/', { waitUntil: 'networkidle' });
+  await page.setInputFiles('#file-input', path);
+  await expect(page.getByText('5 bambini validi')).toBeVisible();
+  // primo foglio: nessuna domanda
+  await expect(page.getByText('Contiene i titoli delle colonne?')).toHaveCount(0);
+  await expect(page.locator('#sheet-select option')).toHaveCount(2);
+
+  // secondo foglio: la domanda compare
+  await page.locator('#sheet-select').selectOption({ label: 'Dubbio (2 righe)' });
+  await expect(page.getByText('Contiene i titoli delle colonne?')).toBeVisible();
+  await page.getByRole('button', { name: 'Sì, sono titoli' }).click();
+  await expect(page.getByText('Contiene i titoli delle colonne?')).toHaveCount(0);
+
+  // si resta sul secondo foglio, con le sue intestazioni
+  await expect(page.locator('#sheet-select')).toHaveValue('1');
+  await expect(page.locator('#sheet-select option:checked')).toContainText('Dubbio');
+  await expect(page.locator('#map-nome option').filter({ hasText: 'ROSSI MARIO' })).toHaveCount(1);
+  // la prima riga ora è intestazione: nel foglio resta una sola riga di dati
+  await expect(page.locator('#sheet-select option:checked')).toContainText('Dubbio (1 righe)');
+
+  // la risposta non è stata applicata al primo foglio: resta con i suoi titoli e i suoi 5 bambini
+  await page.locator('#sheet-select').selectOption({ label: 'Chiaro (5 righe)' });
+  await expect(page.locator('#map-via option').filter({ hasText: 'B · via' })).toHaveCount(1);
+  await expect(page.getByText('5 bambini validi')).toBeVisible();
+  await expect(page.locator('#map-nome option').filter({ hasText: 'ROSSI MARIO' })).toHaveCount(0);
+
+  // tornando sul foglio dubbio la risposta è ricordata (nessuna nuova domanda)
+  await page.locator('#sheet-select').selectOption({ label: 'Dubbio (1 righe)' });
+  await expect(page.getByText('Contiene i titoli delle colonne?')).toHaveCount(0);
+  await expect(page.locator('#map-nome option').filter({ hasText: 'ROSSI MARIO' })).toHaveCount(1);
+  expect(errs).toEqual([]);
 });
 
 test('scenario: conferma per le coordinate nuove e chiave ricalcolata (niente testo libero in cache)', async ({ page }) => {

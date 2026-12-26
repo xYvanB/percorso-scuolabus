@@ -30,8 +30,11 @@ export const MAX_SHEET_COLS = 200;
 export type HeaderMode = 'auto' | 'yes' | 'no';
 
 export interface ReadWorkbookOptions {
-  /** 'auto' = decide dalle celle; 'yes' = prima riga = titoli; 'no' = prima riga = dati */
-  headers?: HeaderMode;
+  /**
+   * 'auto' = decide dalle celle; 'yes' = prima riga = titoli; 'no' = prima riga = dati.
+   * Con una mappa per nome foglio la risposta vale solo per quel foglio.
+   */
+  headers?: HeaderMode | Partial<Record<string, HeaderMode>>;
 }
 
 /** Legge .xlsx/.xls/.csv (SheetJS, cellDates + raw:false → celle formattate come testo). */
@@ -44,7 +47,10 @@ export function readWorkbook(
   if (byteLength > MAX_FILE_BYTES) {
     throw new Error(`file troppo grande (${(byteLength / 1024 / 1024).toFixed(1)} MB): massimo ${MAX_FILE_BYTES / 1024 / 1024} MB`);
   }
-  const headerMode: HeaderMode = opts.headers ?? 'auto';
+  const headerOpt = opts.headers ?? 'auto';
+  /** risposta valida per il singolo foglio (nome) oppure per tutti */
+  const modeFor = (sheetName: string): HeaderMode =>
+    typeof headerOpt === 'string' ? headerOpt : (headerOpt[sheetName] ?? 'auto');
   const isCsv = /\.(csv|txt|tsv)$/i.test(fileName);
   let wb: XLSX.WorkBook;
   let csvTruncated = false;
@@ -72,6 +78,7 @@ export function readWorkbook(
   for (const name of wb.SheetNames) {
     const ws = wb.Sheets[name];
     if (!ws) continue;
+    const headerMode = modeFor(name);
     const rawRef = ws['!ref'];
     const fullRef = ws['!fullref'] || rawRef;
     if (!rawRef) {

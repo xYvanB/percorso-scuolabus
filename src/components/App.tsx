@@ -28,6 +28,7 @@ import {
   type GeoSuggestion,
 } from '../core/geocoder';
 import { NetSession, type MatrixOutput } from '../core/net';
+import type { HeaderMode } from '../core/workbook';
 import { ctxFromInput, solve } from '../core/solver';
 import { schedule as buildSchedule, REASON_LABEL, type ScheduleResult, type UnservedStop } from '../core/schedule';
 import type {
@@ -254,8 +255,8 @@ export default function App() {
   const [mapSuggestions, setMapSuggestions] = useState<GeoSuggestion[]>([]);
   const [mapSearchEmpty, setMapSearchEmpty] = useState(false);
   const [searchPoint, setSearchPoint] = useState<{ lat: number; lon: number } | null>(null);
-  /** come è stata letta la prima riga del file: automatico, titoli o dati */
-  const [headerMode, setHeaderMode] = useState<'auto' | 'yes' | 'no'>('auto');
+  /** come è stata letta la prima riga, foglio per foglio (chiave = nome foglio): automatico, titoli o dati */
+  const [sheetHeaderModes, setSheetHeaderModes] = useState<Record<string, HeaderMode>>({});
   /** preferenza «ricorda le correzioni su questo computer» (cache geocache) */
   const [remember, setRemember] = useState(true);
   /** password per salvare uno scenario cifrato / aprirne uno cifrato */
@@ -377,8 +378,9 @@ export default function App() {
   }, [mapUrls]);
 
   const sheet: SheetData | null = workbook?.sheets[sheetIdx] ?? null;
-  /** prima riga non riconosciuta: chiediamo se sono titoli (solo finché non si è risposto) */
-  const ambiguousHeader = !!sheet && headerMode === 'auto' && sheet.firstRowGuess === 'dubbio';
+  /** prima riga non riconosciuta: chiediamo se sono titoli (solo finché non si è risposto, per quel foglio) */
+  const ambiguousHeader =
+    !!sheet && (sheetHeaderModes[sheet.name] ?? 'auto') === 'auto' && sheet.firstRowGuess === 'dubbio';
 
   // ricalcola i bambini quando cambiano foglio o mappatura
   useEffect(() => {
@@ -575,17 +577,29 @@ export default function App() {
   }
 
   // ---- import file ----
-  async function readIntoWorkbook(buf: ArrayBuffer, name: string, headers: 'auto' | 'yes' | 'no') {
+  /**
+   * `modes` = risposte sulla prima riga, per nome foglio (le altre restano in automatico).
+   * `keepSheetName` = foglio da tenere selezionato dopo la rilettura (es. quello su cui si è risposto).
+   */
+  async function readIntoWorkbook(
+    buf: ArrayBuffer,
+    name: string,
+    modes: Record<string, HeaderMode> = {},
+    keepSheetName?: string,
+  ) {
     const { readWorkbook } = await import('../core/workbook');
-    const wb = readWorkbook(buf, name, { headers });
-    if (!wb.sheets.length || !wb.sheets[0].headers.length) {
+    const wb = readWorkbook(buf, name, { headers: modes });
+    // i fogli vengono riordinati per numero di righe: si ritrova quello di prima per nome
+    const kept = keepSheetName ? wb.sheets.findIndex((s) => s.name === keepSheetName) : -1;
+    const idx = kept >= 0 ? kept : 0;
+    if (!wb.sheets.length || !wb.sheets[idx]?.headers.length) {
       setImportError('Il file non contiene righe con intestazioni.');
       return;
     }
-    setHeaderMode(headers);
+    setSheetHeaderModes(modes);
     setWorkbook(wb);
-    setSheetIdx(0);
-    const auto = autoDetectMapping(wb.sheets[0].headers);
+    setSheetIdx(idx);
+    const auto = autoDetectMapping(wb.sheets[idx].headers);
     setMapping(auto);
     setGeoMap({});
     setEditQueries({});
@@ -614,18 +628,20 @@ export default function App() {
     try {
       const buf = await file.arrayBuffer();
       importSourceRef.current = { data: buf, name: file.name };
-      await readIntoWorkbook(buf, file.name, 'auto');
+      // file nuovo: nessuna risposta precedente sulla prima riga
+      await readIntoWorkbook(buf, file.name);
     } catch (e) {
       setImportError(isChunkLoadError(e) ? chunkLoadErrorMessage('lettura file') : `Lettura fallita: ${(e as Error).message || e}`);
     }
   }
 
-  /** Risposta alla domanda «la prima riga contiene i titoli?»: rilegge il file con la scelta fatta. */
+  /** Risposta alla domanda «la prima riga contiene i titoli?» per il foglio che si sta guardando. */
   function answerFirstRow(titles: boolean) {
     const src = importSourceRef.current;
-    if (!src) return;
+    if (!src || !sheet) return;
     setImportError('');
-    void readIntoWorkbook(src.data, src.name, titles ? 'yes' : 'no').catch((e) =>
+    const modes: Record<string, HeaderMode> = { ...sheetHeaderModes, [sheet.name]: titles ? 'yes' : 'no' };
+    void readIntoWorkbook(src.data, src.name, modes, sheet.name).catch((e) =>
       setImportError(`Lettura fallita: ${(e as Error).message || e}`),
     );
   }
@@ -1563,6 +1579,7 @@ export default function App() {
     setPresetName('');
     setWorkbook(null);
     setSheetIdx(0);
+    setSheetHeaderModes({});
     setMapping({});
     setChildren([]);
     setManualKids([]);
