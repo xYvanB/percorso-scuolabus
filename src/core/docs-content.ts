@@ -39,7 +39,7 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
   'formato-file': {
     title: 'Formato del file',
     intro:
-      'Sono accettati .xlsx, .xls e .csv (UTF-8, separatore virgola o punto e virgola). La prima riga non vuota contiene le intestazioni; le righe vuote vengono saltate.',
+      'Sono accettati .xlsx, .xls e .csv (UTF-8, separatore virgola o punto e virgola). La prima riga non vuota contiene le intestazioni; se invece è già un bambino (file senza intestazioni) resta tra i dati e le colonne si chiamano «Colonna 1», «Colonna 2», …. Le righe vuote vengono saltate.',
     sections: [
       {
         h: 'Colonne riconosciute',
@@ -57,8 +57,8 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
         },
       },
       {
-        h: 'File di prova',
-        p: 'Nella fase Importa ci sono due file scaricabili: mock-bambini.xlsx (Excel «sporco» con 2 fogli: 16 validi, 3 righe da sistemare, un refuso da confermare, un indirizzo inesistente, carrozzina, ritorni diversi, via+civico in una cella) e bambini-40.csv (40 indirizzi unici). Il mock si rigenera con node scripts/make-mock.mjs.',
+        h: 'File di prova e modello',
+        p: 'Nella fase Importa si scaricano tre file: modello-bambini.xlsx (bocca vuota con solo le colonne che servono, due righe di esempio e foglio Note), mock-bambini.xlsx (Excel «sporco» con 2 fogli: 16 validi, 3 righe da sistemare, un refuso da confermare, un indirizzo inesistente, carrozzina, ritorni diversi, via+civico in una cella) e bambini-40.csv (40 indirizzi unici). Mock e modello si rigenerano con node scripts/make-mock.mjs.',
       },
       {
         h: 'Civici nella stessa cella',
@@ -100,12 +100,24 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
         },
       },
       {
+        h: 'CAP, comune e frazione',
+        p: 'Il CAP viene letto dalla colonna CAP (e accettato anche nel testo della ricerca, es. «Via Roma 12, 13900 Biella»). Se sia il file sia l’indice hanno il CAP, un CAP uguale alza la confidenza e uno diverso declassa a «da confermare» (utile per distinguere vie omonime in comuni diversi). Oggi gli indici civici non hanno CAP (le tile Protomaps non lo portano): finché restano vuoti il CAP non cambia l’esito e a puntare l’indirizzo sono comune/frazione (tabella dei luoghi + distanza).',
+      },
+      {
         h: 'Scegliere un punto sulla mappa',
-        p: 'Quando scegli un indirizzo, la scuola o la rimessa la mappa va a zoom 13 (si leggono vie e luoghi), mostra il segnaposto trascinabile: clicca sulla mappa oppure trascina il segnaposto; le coordinate aggiornate compaiono sotto la mappa. In alternativa usa la ricerca sopra la mappa: scrivi via e civico (o solo la via) e scegli un risultato: la mappa ci va sopra e, se stai correggendo un indirizzo/scuola/rimessa, usa subito quel punto.',
+        p: 'Nella scheda di un indirizzo (Modifica) ci sono due strade: «1 · Correggi il testo e cerca nell’indice» con «Cerca indirizzo» (usa il miglior risultato del geocoder) e «2 · Oppure scegli tu il punto sulla mappa» con «Segna sulla mappa» (attiva il segnaposto: poi clic sulla mappa o trascinalo; Esc o «Annulla» interrompono). Mentre trascini il segnaposto vicino a un bordo, la mappa scorre da sola nel senso del bordo: puoi portare il pin anche fuori dalla vista senza mollarlo. La ricerca sopra la mappa («Cerca sulla mappa») sposta solo la vista: se stai segnando indirizzo/scuola/rimessa/tappa finta, il risultato scelto diventa subito quel punto. Il riquadro «Mappa» dice sempre cosa stai segnando e le coordinate del segnaposto.',
+      },
+      {
+        h: 'Lista indirizzi e mappa sempre a vista',
+        p: 'Su schermi larghi le fasi Indirizzi e Scuola e mezzi sono un pannello a vista: nella fase Indirizzi la lista scorre dentro la sua scheda (intestazione, «Aggiungi a mano» e pulsanti «Avanti»/«Svuota cache» restano fissi) e la mappa a destra resta appiccicata in alto, così la vedi anche mentre scorri. Lo stesso vale per «3. Scuola e mezzi»: i moduli (scuola, veicoli, tappe finte, orari) stanno a sinistra e la mappa a destra, quindi «Rimessa sulla mappa», «Scuola sulla mappa» e «Aggiungi tappa finta sulla mappa» hanno il segnaposto subito sotto gli occhi. Su schermi stretti i pulsanti «…sulla mappa» portano in vista la mappa scorrendo la pagina.',
+      },
+      {
+        h: 'Aree multiple e indirizzi a mano',
+        p: 'Nella fase Indirizzi puoi spuntare più aree dati: gli indici civici si sommano (MultiGeocoder) e la mappa mostra insieme le mappe delle aree. Con «＋ Aggiungi un indirizzo a mano» inserisci un bambino senza rifare il file (nome facoltativo, andata/ritorno, carrozzina): viene geocodificato come gli altri. Ogni indirizzo ha «Modifica» (candidati, testo, Segna sulla mappa) anche quando è «trovato 1.00», e «Ripristina» riporta al match automatico solo quell’indirizzo.',
       },
       {
         h: 'Cache e privacy',
-        p: 'Le correzioni stanno in localStorage con chiave «via normalizzata|civico|comune» e valore [lat, lon]: nessun nome. «Svuota cache correzioni» nella fase Indirizzi cancella la cache e ricalcola subito tutti gli indirizzi dall’indice (si torna ai match automatici, pronti da correggere di nuovo).',
+        p: 'Le correzioni stanno in localStorage con chiave «via normalizzata|civico|comune» e valore [lat, lon]: nessun nome. «Ripristina» toglie la sola correzione di un indirizzo; «Svuota cache correzioni» cancella tutto e ricalcola subito tutti gli indirizzi dall’indice. «Cancella tutti i dati locali» (fase Importa) rimuove configurazione, preset e cache indirizzi da questo browser.',
       },
       {
         h: 'Civici senza via',
@@ -140,6 +152,10 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
         ],
       },
       {
+        h: 'Tappe finte',
+        p: 'Dalla fase Scuola e mezzi puoi aggiungere tappe finte (punti tecnici senza bambini, cliccati sulla mappa): il solver le visita come le altre tappe in andata e in ritorno, così l’autobus passa da una strada larga invece di una scorciatoia stretta. Il ? accanto a «Orari, vincoli e obiettivo» spiega ogni parametro. Le etichette delle tappe nei percorsi, nel foglio di marcia e nell’Excel usano la via trovata o confermata nel geocoder.',
+      },
+      {
         h: 'Tappe non servite',
         p: 'La risposta esiste sempre: oltre a capacità, orario e tempo a bordo, la tappa senza strada entro 350 m o con indirizzo non geocodificato viene elencata con motivo «da correggere».',
       },
@@ -163,20 +179,21 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
       },
       {
         h: 'Scenario JSON',
-        p: 'Contiene area, scuola, veicoli, parametri, tappe con coordinate, bambini e blocchi. Ricaricabile dalla fase Importa: i nomi restano nel file, non in localStorage.',
+        p: 'Contiene aree (anche multiple), scuola, veicoli, parametri, tappe con coordinate, eventuali tappe finte, bambini e blocchi. Ricaricabile dalla fase Importa: i nomi restano nel file, non in localStorage. In lettura viene validato (tipi, intervalli, coordinate entro l’area) e chiede conferma prima di sovrascrivere le correzioni in cache.',
       },
     ],
   },
   dati: {
     title: 'Dati geografici',
-    intro: 'Il dataset dell’area di esempio è il Comune di Neviano degli Arduini (Parma): indice civici SQLite (0,5 MB, gz 0,16 MB) + mappa PMTiles z0–15 (4,9 MB).',
+    intro: 'Due aree pubblicate: Neviano degli Arduini (4.185 civici, SQLite 0,54 MB gz 0,17 MB, mappa PMTiles 4,9 MB) e Traversetolo (12.127 civici, SQLite 1,47 MB gz 0,44 MB, mappa 3,9 MB).',
     sections: [
       {
         h: 'Da dove arrivano',
         ul: [
-          'mappa: build Protomaps 2026-12-22, estratta con pmtiles extract --bbox=10.225,44.464,10.408,44.610 --maxzoom=15 (z0–15)' ,
-          'civici: layer buildings kind=address a z15; via = strada più vicina entro 40 m; comune = places city/town/village; CAP assente nelle tile',
-          '4.185 civici, 80,8% con via nota, 17 località/comuni nell’intorno',
+          'mappa: build Protomaps 2026-12-22, estratta con pmtiles extract --bbox=… --maxzoom=15 (z0–15)',
+          'civici: layer buildings kind=address a z15; via = strada più vicina entro 40 m; CAP assente nelle tile',
+          'comune: confini amministrativi OSM (Overpass admin_level=8, point-in-polygon); località = centro abitato/frazione più vicino dentro lo stesso comune; tabella places (comuni, frazioni, località con coordinate) per risolvere il comune scritto nel file (anche se è una frazione, es. Bazzano) e giudicare i candidati per vicinanza',
+          'Neviano: 4.185 civici, 80,8% con via nota; Traversetolo: 12.127 civici, 86,2% con via',
         ],
       },
       {
@@ -185,7 +202,7 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
       },
       {
         h: 'Vedi anche',
-        ul: ['/dati/neviano/', '/playground/', 'data-build/README.md nel repository'],
+        ul: ['/dati/neviano/', '/dati/traversetolo/', '/playground/', 'data-build/README.md nel repository'],
       },
     ],
   },

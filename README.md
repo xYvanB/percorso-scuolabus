@@ -34,32 +34,47 @@ Senza dataset l'app parte e segnala l'errore; i test unitari usano fixture commi
 
 1. **Importa**: `.xlsx/.xls/.csv` (UTF-8, `,` o `;`). Mappatura colonne automatica e modificabile, preset salvabili,
    anteprima 20 righe, errori riga per riga in italiano. Via e civico possono stare nella stessa cella
-   (`12/A`, `12 bis`, `12-14`, `12/14A`).
-2. **Indirizzi**: scegli l'area, il geocoder locale propone il match con confidenza (`≥0.85` trovato, `0.55–0.85`
-   da confermare, `<0.55` non trovato). Correggi il testo, scegli un candidato o clicca sulla mappa.
-3. **Scuola e mezzi**: scuola, scuolabus (posti, wc, accompagnatore −1 posto, rimessa, andata/ritorno, colore),
-   orari (ingresso, prima salita, finestra partenza, uscita), `service`, `servicePerKid`, `coef`, `maxRide`,
-   obiettivo km/tempo, budget ricerca.
+   (`12/A`, `12 bis`, `12-14`, `12/14A`). Se il file non ha intestazioni, la prima riga resta un dato e le colonne
+   si chiamano `Colonna 1`, `Colonna 2`, … (i preset non salvano nomi/indirizzi).
+2. **Indirizzi**: scegli una o più **aree dati** (checkbox: gli indici si sommano e la mappa mostra le aree insieme), il
+   geocoder locale propone il match con confidenza (`≥0.85` trovato, `0.55–0.85` da confermare, `<0.55` non trovato).
+   La lista scorre dentro la sua scheda e la **mappa resta sempre a vista** (sticky a destra su desktop).
+   Ogni indirizzo ha **Modifica** con due strade chiare: «Cerca indirizzo» (correggi il testo e cerca nell'indice;
+   il CAP, se presente nel file, viene usato come controllo di coerenza) e «Segna sulla mappa» (segnaposto da
+   cliccare o trascinare — avvicinandolo a un bordo la mappa scorre da sola —, con **Annulla/Esc**); «Ripristina»
+   torna al match automatico di quel solo indirizzo, anche
+   quando è già «trovato 1.00». Sopra la mappa «Cerca sulla mappa» sposta solo la vista (o assegna il risultato se
+   stai segnando un punto). Puoi **aggiungere indirizzi a mano** (nome facoltativo, andata/ritorno, carrozzina)
+   senza toccare il file Excel.
+3. **Scuola e mezzi**: stessa impaginazione della fase 2 — moduli a sinistra (scuola, scuolabus: posti, wc,
+   accompagnatore −1 posto, rimessa, andata/ritorno, colore; tappe finte; orari: ingresso, prima salita, finestra
+   partenza, uscita; `service`, `servicePerKid`, `coef`, `maxRide`, obiettivo km/tempo, budget ricerca) e **mappa
+   sticky a destra**: «Scuola sulla mappa», «Rimessa sulla mappa» e «Aggiungi tappa finta sulla mappa» attivano il
+   segnaposto con la mappa già a vista (su schermi stretti la portano in vista scorrendo). Il **?** accanto a
+   «Orari, vincoli e obiettivo» spiega ogni campo. Puoi aggiungere **tappe finte** (punti tecnici senza bambini,
+   cliccati sulla mappa) per forzare strade percorribili.
 4. **Percorsi**: calcolo in Web Worker con barra di avanzamento e **Annulla**. Tabelle per veicolo e per tappa,
-   mappa con percorsi colorati e tappe numerate, riquadro non serviti con motivo. Correzione manuale: sposta tappa
-   su altro veicolo / blocca e ricalcola (dalla matrice già calcolata).
+   mappa con percorsi colorati e tappe numerate, riquadro non serviti con motivo. L'etichetta di ogni tappa usa la
+   via/civico/comune trovati o confermati nel geocoder (e così finisce in foglio di marcia ed Excel). Correzione
+   manuale: sposta tappa su altro veicolo / blocca e ricalcola (dalla matrice già calcolata).
 5. **Export**: foglio di marcia A4 per autista (una pagina per mezzo/direzione, mappa statica, attribuzione OSM),
    Excel (un foglio per veicolo/direzione + riepilogo + non serviti), scenario JSON riapribile.
 
-File di prova (scaricabili dalla fase Importa): `public/data/mock-bambini.xlsx` (Excel «sporco», 2 fogli: 16
+File scaricabili dalla fase Importa: `public/data/modello-bambini.xlsx` (bocca vuota con **solo le colonne che
+servono** + 2 righe di esempio e foglio Note), `public/data/mock-bambini.xlsx` (Excel «sporco», 2 fogli: 16
 bambini validi, 3 righe da sistemare, 1 refuso da confermare, 1 indirizzo inesistente, 1 carrozzina, ritorni
 diversi, via+civico in una cella) e `public/data/bambini-40.csv` (40 indirizzi unici); `/playground/` ha 30
-indirizzi campione. Il mock si rigenera con `node scripts/make-mock.mjs`.
+indirizzi campione. Mock e modello si rigenerano con `node scripts/make-mock.mjs`.
 
 ## Struttura
 
 ```
 src/pages/{index,app,privacy,playground}.astro · docs/[...slug].astro · dati/[regione].astro
-src/components/{App.tsx,MapView.tsx,PrintSheet.tsx,PrintSheet.astro,Istruzioni.astro,Playground.tsx}
+src/components/{App.tsx,MapView.tsx,basemapStyle.ts,PrintSheet.tsx,PrintSheet.astro,Istruzioni.astro,Playground.tsx}
 src/core/{types,solver,schedule,net,net.worker,geocoder,importer,storage,export,format,regions,norm.mjs}.ts
 src/core/__tests__/*.test.ts                (vitest)
 public/{sw.js,manifest.webmanifest,favicon.svg,icon-192.png,icon-512.png,maplibre-gl-worker.mjs}
-public/data/{regions.json,prova-30.json,bambini-40.csv,mock-bambini.xlsx}   (dataset grandi: release, gitignored)
+public/data/{regions.json,prova-30-<id>.json,bambini-40.csv,mock-bambini.xlsx,modello-bambini.xlsx}   (dataset grandi: release, gitignored)
 scripts/{copy-vendor.mjs,make-mock.mjs} · data-build/{build.mjs,make-fixture.mjs,README.md}
 tests/e2e/*.spec.ts · playwright.config.ts · vitest.config.ts
 LICENSE · NOTICE · NOTES.md
@@ -69,7 +84,12 @@ LICENSE · NOTICE · NOTES.md
 
 - **Mappa leggibile**: etichette di vie e luoghi (Noto Sans Regular/Italic in `public/fonts/`, nessun CDN); i percorsi sono
   polilinee stradali ricostruite dal grafo (Dijkstra con predecessori) per andata e ritorno, non linee rette.
-  In picking (indirizzo/scuola/rimessa) la mappa va a zoom 13 e il segnaposto è trascinabile; il clic imposta il punto.
+  Con più aree selezionate la mappa somma i PMTiles (`mapUrls`), il worker unisce le tile z15 e il geocoder
+  interroga tutti gli indici (`MultiGeocoder`).
+  In picking (indirizzo/scuola/rimessa) la mappa va a zoom 13 e il segnaposto è trascinabile (ai bordi la mappa
+  scorre da sola); il clic imposta il punto. Stile in `src/components/basemapStyle.ts`: i layer **fill** prendono
+  solo poligoni (`['==', ['geometry-type'], 'Polygon']`), perché MapLibre 6 triangola anche le LineString dello
+  stesso source-layer; fiumi/torrenti/canali (`kind` river/canal/stream/drain/ditch) hanno il loro layer `water-line`.
   **Ricerca sulla mappa** (step 2 e 3): via/civico → suggerimenti («indirizzo» o «via» con centroide per comune),
   clic centra a zoom 15 con lente; se stai correggendo un indirizzo/scuola/rimessa il risultato viene usato subito.
 - **Grafo stradale** (`net.ts` + `net.worker.ts`): legge le tile PMTiles z15 del bbox tappe+3 km (layer `roads`),
@@ -99,20 +119,25 @@ LICENSE · NOTICE · NOTES.md
 
 - Nessun backend/account/analytics/font o CDN esterni; uniche richieste: GET stessa origine (app, mappa, dataset).
 - CSP in `<meta>` generata da Astro (`security.csp`): `default-src 'self'; img-src 'self' data: blob:; style-src
-  'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' <origini release>; script-src 'self'
-  'wasm-unsafe-eval' 'sha256-…'` (gli hash sono degli script inline delle isole; `wasm-unsafe-eval` serve a sql.js).
+  'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self'; base-uri 'none'; object-src 'none';
+  form-action 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-…'` (gli hash sono degli script inline delle
+  isole; `wasm-unsafe-eval` serve a sql.js). `frame-ancestors 'none'` va in un header HTTP (`public/_headers` per
+  gli hosting che lo supportano, altrimenti configurarlo sul server).
 - `localStorage`: `scuolabus.config` (area, veicoli, scuola, parametri, mappatura), `scuolabus.mappings` (preset),
-  `scuolabus.bozza` (tappe con conteggi), `scuolabus.geocache` (`via normalizzata|civico|comune → [lat,lon]`).
-  **Nessun nome bambino** in cache; i nomi stanno solo in memoria e nello scenario JSON che scarichi tu.
+  `scuolabus.geocache` (`via normalizzata|civico|comune → [lat,lon]`). **Nessun nome bambino** in cache; i nomi
+  stanno solo in memoria e nello scenario JSON che scarichi tu. Niente bozza: «Cancella tutti i dati locali»
+  (fase Importa) svuota tutte le chiavi `scuolabus.*`.
 - `/privacy` riassume tutto in 10 righe.
 
 ## Dati e licenze
 
 - Build Protomaps (`2026-12-22`), `pmtiles extract` z0–15 sul bbox di Neviano degli Arduini
-  (`10.225,44.464,10.408,44.610`): comando e pipeline in `data-build/README.md`. Esito: **4 185 civici**,
-  80,8% con via nota, 17 località dell'intorno, SQLite 0,51 MB (gz 0,16 MB), PMTiles 4,85 MB.
-- Il CAP non è nelle tile Protomaps → campo vuoto; ~19% dei civici non ha strada con nome entro 40 m → via vuota
-  (da correggere a mano).
+  (`10.225,44.464,10.408,44.610`, 4,85 MB) e di Traversetolo (`10.325,44.585,10.455,44.700`, 4,1 MB): comando e
+  pipeline in `data-build/README.md`. I civici sono **4 185** per Neviano (80,8% con via) e **12 127** per
+  Traversetolo (86,2%). Il comune di ogni civico viene dai **confini amministrativi OSM** (Overpass admin_level=8,
+  point-in-polygon; `.tools/comuni.json`) e poi la località è il centro abitato più vicino *dentro lo stesso comune*.
+- Il CAP non è nelle tile Protomaps → campo vuoto; ~19% dei civici di Neviano non ha strada con nome entro 40 m →
+  via vuota (da correggere a mano).
 - Dati © OpenStreetMap contributors (ODbL 1.0) · schema/tile © Protomaps — vedi `NOTICE`.
 
 ## Pubblicazione
@@ -120,11 +145,16 @@ LICENSE · NOTICE · NOTES.md
 Niente GitHub Pages: il workflow Pages è stato rimosso (repo privato, release `data` con i dataset).
 `npm run build` produce `dist/` statico, servibile da qualunque hosting (anche con `BASE_PATH=/sottocartello`
 e `SITE_URL=…`); i dataset vanno in `public/data/` prima della build (stessa origine → SW/offline ok).
+Preferire un dominio dedicato: se si pubblicasse su `utente.github.io`, il `localStorage` sarebbe condiviso con gli
+altri progetti dello stesso dominio. Su Netlify/Cloudflare Pages `public/_headers` imposta `frame-ancestors 'none'`.
 
 ## Limiti noti
 
-- Il CAP dei civici è vuoto (non presente nelle tile); il comune è il centro abitato più vicino: nell'area di
-  Neviano compaiono le frazioni (Bazzano, Urzano, …) e qualche comune confinante.
+- Il CAP dei civici è vuoto (non presente nelle tile); il comune è quello dei confini amministrativi OSM e la
+  località mostrata è il centro abitato/frazione più vicino dentro quel comune (es. Ciano d'Enza per i civici
+  sull'est, non più Bazzano).
+- Le aree disponibili sono Neviano degli Arduini e Traversetolo: per un'altra zona servono `pmtiles extract` +
+  `data-build/build.mjs` e i file pubblicati come asset di release.
 - ~19% dei civici OSM dell'area non ha una via con nome entro 40 m: va corretto a mano.
 - La geometria segue il grafo stradale ma lo snap è al **nodo** più vicino entro 350 m (i brevi raccordi
   segnaposto→nodo sono dritti); niente svolte/indicazioni, solo la linea sulla strada. Sotto z12 le tile Protomaps
@@ -134,14 +164,15 @@ e `SITE_URL=…`); i dataset vanno in `public/data/` prima della build (stessa o
   per veicolo).
 - La ricerca locale ha un budget in ms: su istanze grandi l'esito può variare con la velocità della macchina
   (sulle istanze dei test il budget non viene mai toccato, quindi è deterministico).
-- Lo scenario salvato in `localStorage` (bozza) non contiene nomi: dopo un reload i nomi si riaverano caricando
-  lo scenario JSON o reimportando il file.
+- Dopo un reload restano configurazione e cache indirizzi (senza nomi), ma non le tappe/i bambini: i nomi si
+  riaverano caricando lo scenario JSON o reimportando il file. Lo scenario JSON viene validato (tipi, intervalli,
+  coordinate entro l'area) e chiede conferma prima di sovrascrivere le correzioni in cache.
 - I nomi dei bambini non sono cifrati: chi usa lo stesso browser li vede (sono i suoi).
 - Il foglio di marcia in PDF usa la stampa del browser (`window.print()`), non una libreria PDF.
 - Il worker MapLibre va copiato in `public/` da `scripts/copy-vendor.mjs` (`npm run build`/`dev` lo fanno);
   aggiornando `maplibre-gl` va rieseguito.
-- L'area inclusa è Neviano degli Arduini (bbox comunale); per altre aree serve rigenerare i dataset con
-  `data-build/build.mjs` e pubblicarli come asset di release.
+- Le tappe finte sono visitate in entrambe le direzioni e non hanno orario/finestra proprio: servono solo a forzare
+  un passaggio. Il calcolo resta a una scuola/un orario per direzione.
 - Niente test di accessibilità automatici con axe: verifica Lighthouse + controlli manuali (label, focus, contrasto).
 
 ## Licenza

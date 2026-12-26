@@ -294,3 +294,144 @@ decisioni prese dove la specifica era ambigua.
   mentre `geoBusy`). Dopo lo svuotamento si torna a 16/18 sul mock (dubbio 0.84 + non trovato) con i pulsanti attivi.
 - Test e2e nel caso mock: 18/18 → Svuota cache → 16/18, badge dubbio 0.84, 2× «Segna sulla mappa» → conferma → 17/18.
   `npx vitest run` 52/52, `npx playwright test` 8/8, `tsc` pulito, build 11 pagine.
+
+## Richieste 1–10 del 2026-12-25: multi-area, confini, tappe finte (2026-12-25)
+
+- **Home/import**: pulsante «Inizia ora →» in fondo a «Come funziona»; `public/data/modello-bambini.xlsx` (12 colonne,
+  2 righe esempio, foglio Note) generato da `scripts/make-mock.mjs` (SheetJS 0.20 ESM: `XLSX.write` buffer + fs).
+- **Multi-area**: checkbox in step 2 (almeno una), `MultiGeocoder` (candidati/suggerimenti uniti e dedup), `MapView`
+  con `mapUrls` (tiles PMTiles multipli), `loadGraphFromUrls`/`buildGraphFromPmtilesList` (tile z15 unite, dedup x/y),
+  config/scenario con `regionIds`. Seconda area **Traversetolo** (`pmtiles extract` bbox 10.325,44.585,10.455,44.700):
+  12 127 civici, 86,2% con via, SQLite 1,47 MB (gz 0,44), PMTiles 3,87 MiB. `prova-30-<id>.json` per area.
+- **Indirizzi**: «Aggiungi un indirizzo a mano» (`manualKids` in App: geocodifica, tappe, export, scenario, Rimuovi);
+  ogni riga ha «Modifica/Chiudi» con candidati/testo/mappa e «Ripristina» (`removeGeocacheEntry` → solo quel match).
+- **Dataset (bug Bazzano)**: `build.mjs` usa i confini Overpass `admin_level=8` (`.tools/comuni.json`, way cuciti in
+  anelli, point-in-polygon → comune reale) + `places` letti con margine 6 km; località = centro più vicino **dentro
+  lo stesso comune**. Piazza Matteotti 32 → Ciano d'Enza; 30 località; rigenerati dataset, `regions.json`, mock
+  (4 località più popolate, refuso a Ciano), prova-30 (Vetto, senza via+num doppi → 30/30 entro 80 m).
+- **Step 3**: tooltip `?` su «Orari, vincoli e obiettivo»; card «Tappe finte» (clic sulla mappa, etichetta, rimozione,
+  marker T, `fakeStops` nello scenario con `parseFakeStops`). In `buildStops` = stop con 0 bambini/posti per direzione;
+  il solver le serve come le altre.
+- **Step 4**: `addressStopLabel` usa via/civico/comune del match risolto/confermato (tabella, non serviti, foglio di
+  marcia, Excel); cache al riavvio rifà `find` per la via canonica ma tiene le coordinate (manuale se discostano).
+- Docs: README, `data-build/README.md`, `docs-content.ts`; Playground legge `prova-30-<area>.json`.
+- Test: vitest **60/60** (nuovi: MultiGeocoder, removeGeocacheEntry, scenario `regionIds`/`fakeStops`, tappa finta
+  nel solver, regressione Ciano d'Enza sul dataset reale); Playwright **11/11** (nuovi: multi-area + indirizzo a mano,
+  tappa finta nel flusso non trovato, Modifica/Ripristina su trovato 1.00, home/modello, playground 30/30).
+  `tsc --noEmit` pulito, build 12 pagine. Da caricare in release `data`: `map-traversetolo.pmtiles`,
+  `addr-traversetolo.sqlite.gz`.
+
+## Geocoding: comune/frazione risolto in coordinate + località più fini (2026-12-25)
+
+- **Problema**: «Piazza Matteotti 3, Bazzano» finiva sempre a Ciano d'Enza (trovato 0.92) perché il comune era
+  solo una stringa (`-0.08` di penalità) e il dataset etichettava i civici solo col comune capoluogo; nel riquadro
+  Modifica il testo partiva senza comune, e la ricerca mappa filtrava per uguaglianza esatta del comune (lista vuota).
+- **Dati**: `build.mjs` ora assegna la località al place più vicino includendo anche `hamlet/locality/neighbourhood`
+  (Castione de' Baratti, Costa di Bazzano, …) e scrive `addr.comune` (comune reale dai confini) + tabella
+  `places` (1349 Neviano / 875 Traversetolo: nomi, kind, comune, `is_comune`, lat/lon; comuni senza place = centroide).
+  Rigenerati `addr-neviano.sqlite(.gz)` (0,70/0,23 MB), `addr-traversetolo.sqlite(.gz)` (1,71/0,49 MB), mock e prova-30.
+- **Geocoder**: `cityContext()` risolve il comune scritto (esatto, poi refuso/parziale) e `applyCity()` adatta la
+  confidenza: match di stringa o frazione contenuta (es. Bazzano ⊂ Costa di Bazzano) → bonus; comune reale uguale per query di comune; altrimenti penalità per distanza (lieve entro 3,5 km, forte
+  oltre → dubbio/non trovato). Se la via esiste solo altrove aggiunge il centro del luogo come candidato (conf ~0.8)
+  così è selezionabile e trascinabile. `suggest()` non filtra più per comune esatto, aggiunge `kind:'place'`
+  (luogo) e accetta anche solo «Bazzano». UI: input Modifica precompilato con «via civico, comune», badge «luogo»,
+  bottone «Usa Bazzano (centro)».
+- **Esito**: `Piazza Matteotti 3, Bazzano` → dubbio 0.80, best = centro Bazzano (44.5711,10.3699), candidato Ciano 0.78;
+  `Piazza Matteotti 3, Ciano d'Enza` → trovato 1.00; `Strada dei Baratti 1, Bazzano` → trovato 0.89 (Castione de' Baratti).
+  Test: vitest 63/63, Playwright 11/11, `tsc --noEmit` pulito.
+
+## Caricamento scenari: «Failed to fetch dynamically imported module» (2026-12-26)
+
+- **Causa**: i moduli lazy (export/Excel, MapView, workbook) sono chunk con hash (`_astro/export.<hash>.js`).
+  Se la pagina aperta è di una build precedente (o si passa da `preview` a `dev` sulla stessa porta 4321) il
+  file non esiste più → l'`import()` fallisce e il catch lo mostrava come «Scenario non valido». Non era il JSON.
+- **Fix**: `src/core/chunks.ts` (`isChunkLoadError`, `chunkLoadErrorMessage`, `installChunkReload`): ascolta
+  `vite:preloadError` e ricarica la pagina una volta (guardia sessionStorage 15 s, niente loop); se il chunk
+  manca anche dopo, il messaggio dice di ricaricare (Ctrl+Maiusc+R) invece di incolpare lo scenario. Applicato
+  a caricamento scenario, salvataggio scenario, export Excel, lettura file.
+- **Verifica**: simulato 404 sul chunk export → la pagina si ricarica da sola e lo scenario poi si carica;
+  secondo tentativo entro 15 s → messaggio «L'app è stata aggiornata…» (niente reload a raffica).
+  Vitest 67/67 (nuovo `chunks.test.ts`), `tsc` pulito, build 12 pagine, e2e `flow.spec.ts` 6/6.
+
+## Mappa: buchi grigi con più aree + etichette strade illeggibili (2026-12-26)
+
+- **Sintomo** (screenshot utente): un rettangolo 512×512 senza basemap (solo `bg`, strade/acqua/fiume assenti)
+  mentre il percorso ci passa sopra, e stringhe di lettere schiacciate/ruvide lungo le strade curve del percorso.
+- **Buchi grigi**: con più aree `tiles` aveva 2 URL nello stesso source vettoriale, ma MapLibre sceglie l'URL con
+  `urls[(x+y) % urls.length]` (round-robin, non failover): metà delle tile di Neviano veniva chiesta all'archivio
+  Traversetolo → tile vuota → resta il solo background (243,246,241). Fix in `basemapStyle` (estratto in
+  `src/components/basemapStyle.ts`): **un source per archivio** (`pm0`, `pm1`, …) con `bounds` della propria area
+  (`mapBounds` da `regions.json`, passato da App nei 3 MapView) e layer duplicati per source, **raggruppati per
+  tipo** (tutte le `earth` prima di tutte le `road-*`) così dove i bbox si sovrappongono lo sfondo di un'area non
+  copre le strade dell'altra; attribution solo sul primo source.
+- **Etichette**: `text-max-angle: 180` con `text-rotation-alignment: map` faceva seguire alle lettere ogni
+  micro-curva delle strade di montagna (es. «Via Faviano Inferiore» lungo il fiume): lettere ruotate una per una
+  e sovrapposte → sembrava una linea tratteggiata. Portato a **60** (compromesso: a 35 le montagne restavano senza
+  etichette); [verificato a z12 e z14] etichette presenti e leggibili (via Faviano Inferiore verticale leggibile,
+  Strada la Sorbia, Strada la Pilla, ecc.).
+- Test: nuovo `src/components/__tests__/basemapStyle.test.ts` (2 source con 1 URL ciascuno, layer per source
+  raggruppati per tipo, attribution una volta). Vitest **70/70**, Playwright **11/11**, `tsc` pulito, build 12 pagine.
+
+## Indirizzi: CAP, pulsanti chiari, lista scrollabile con mappa a vista (2026-12-26)
+
+- **Domanda utente**: «se nell'Excel ci fossero i CAP il puntamento migliorerebbe?» Risposta: oggi **no**, perché
+  `addr.cap` è vuoto in tutti i dataset (le tile Protomaps non portano il CAP; `data-build/build.mjs` scrive `''`).
+  Il codice però ora è pronto: `normCap` (5 cifre, ignora `''`/`00000`), `parseQuery` accetta «Via X 12, 13900 Comune»,
+  `Geocoder.applyCap`: CAP uguale +0.03, CAP diverso −0.25 (→ «da confermare», mai match silenzioso), cache key con
+  il CAP in coda solo se presente. `runGeocode` passa `cap: a.cap`; il campo CAP era già importato/validato.
+  Con dataset senza CAP nessun effetto: a puntare restano comune/frazione + distanza + mappa.
+- **Pulsanti**: «Cerca» → **«Cerca indirizzo»** (testo modificato → miglior match, Invio funziona) e
+  **«Segna sulla mappa»** diventa un blocco numerato («1 · Correggi il testo…», «2 · Oppure scegli tu il punto»);
+  attivo mostra «Clicca sulla mappa…» + **Annulla** (anche **Esc**). La ricerca sopra la mappa diventa
+  «Cerca sulla mappa» con hint contestuale («Scegli un risultato: diventa subito la posizione di …» oppure
+  «sposta solo la vista»); il riquadro Mappa mostra banner «Clicca sulla mappa per posizionare «X»» + Annulla.
+  `startPick` porta in vista la mappa se non è visibile (mobile); `searchEdited` seleziona l'indirizzo e, se
+  trovato, chiude il segnaposto su quello; il segnaposto è trascinabile solo in pick mode (prima si trascinava
+  a vuoto).
+- **Layout**: su ≥901px `.geo-list-card` è un pannello `max-height: calc(100vh - 1.5rem)` con `.addr-list` che
+  scorre dentro (titolo, «Aggiungi a mano», Avanti/Svuota cache fissi) e `.geo-map-card` sticky in alto; su
+  schermi stretti `.addr-list` max 55vh e scroll. Misure a 1280×900 con 40 indirizzi: card lista 876px,
+  lista 677px client / 4233px scroll, mappa 595px sempre a vista, pagina 1470px.
+- **Verifica**: vitest 71/71 (2 nuovi test CAP nel fixture 00011/00022), `tsc --noEmit` pulito, Playwright
+  `flow.spec.ts` 6/6 e `site.spec.ts` 5/5 su build di produzione; screenshot desktop e 420×800 controllati.
+  Nota ambiente: un `astro dev` rimasto acceso sulla porta 4321 (riusato da `reuseExistingServer`) fa fallire
+  i test CSP di `site.spec.ts` (in dev la CSP non è nel meta): spento il processo, 5/5.
+
+## Mappa: pin trascinato ai bordi, fase 3 con mappa a destra, fiumi/laghi inesistenti (2026-12-26)
+
+Tre segnalazioni dell'utente, tutte chiuse con verifica in browser (dev + build di produzione).
+
+- **«Segna sulla mappa»: il segnaposto trascinato non faceva scorrere la mappa.** In `MapView` il marker di pick
+  ora ha un `requestAnimationFrame` attivo da `dragstart` a `dragend`: proietta il pin (`map.project`), se è dentro
+  la fascia di bordo (`edge = clamp(20% del lato, 28..72 px)`) calcola una velocità proporzionale alla penetrazione
+  (max 650 px/s, `dt` reale) e sposta il centro con `jumpTo(unproject([w/2 − dx, h/2 − dy]))`, poi ri-aggancia il
+  marker a `unproject(p)` così resta sotto il puntatore mentre cambia le coordinate. `maxBounds` continua a fare da
+  tappo (se la mappa non si muove il pin non scivola). Misurato: trascinando a 14 px dal bordo sinistro per 1,2 s la
+  rimessa passa da lon 10.311 a 10.077 (mappa scorsa a ovest), lat invariata.
+- **Fase 3 «Scuola e mezzi»: «Rimessa sulla mappa» sembrava non fare nulla** (la mappa stava in fondo alla pagina e
+  `startPick` cercava `mapCardRef` solo nella fase 2 → ref nullo). Ora la fase 3 usa lo stesso `.geo-layout` della
+  fase 2: `<div class="config-col">` con i moduli (scuola, veicoli, tappe finte, orari) a sinistra e
+  `<section class="card map-card geo-map-card">` sticky a destra (stessa `mapCardRef`, `height` 420). In più: su
+  schermi stretti `startPick` porta la mappa in vista (`scrollIntoView` se meno di ~240 px sono visibili, prima
+  guardava solo `top/bottom`), e cambiando fase la pagina torna in cima (`useEffect` su `step` → `scrollTo(0,0)`),
+  così non si atterra a metà form. Misure a 1280×900: card mappa x=703 (moduli x=136, stessa riga y=201); dopo
+  scroll di 900 px la mappa resta a top=170; a 700×800 dopo il clic su «Rimessa sulla mappa» la mappa passa da
+  top=1025 a top=363 (visibile).
+- **Fiumi/laghi che non esistono facendo zoom in/out** (screenshot utente: fascia azzurra larga 300+ px dove c'è
+  solo un torrente). Causa vera: **MapLibre 6 triangola nel bucket `fill` anche le LineString** dello stesso
+  source-layer (`FillBucketBuilder.populate` filtra solo con i filtri di stile, non per `feature.type`;
+  `addFeature` fa `classifyRings(geometry)` → la linea viene chiusa e riempita). Il layer `water` Protomaps mescola
+  poligoni (water/swimming_pool) e linee (river/stream/canal/drain/ditch): ogni torrente diventava un poligono
+  chiuso → «laghi» enormi a chiazze, a seconda delle tile in vista (verificato: `queryRenderedFeatures` a z15
+  restituiva `water-0:stream:LineString` sotto i pixel azzurri). Fix in `basemapStyle.ts`: filtro
+  `['==', ['geometry-type'], 'Polygon']` su tutti i fill (`earth`, `landuse`, `water`, `buildings`, in `['all', …]`
+  per i building) e nuovo layer **`water-line`** (type line) per river/canal/stream/drain/ditch, `line-width`
+  interpolata su zoom con `match` sul `kind` (river/canal 0.8@11 → 2.6@14 → 12@17 → 50@20; gli altri ~⅓), colore
+  `#a9d2ea`. Misura: % di pixel azzurri nell'area di Provazzano z13–z17 da 3.5/4.2/6.3% (fasce finte) a
+  0.7/0.3/0.4%; 10 giri di zoom a rotella su build di produzione → max 1.8% (solo acqua vera).
+- **Test**: nuovo `tests/e2e/config-map.spec.ts` (mappa a destra del form, segnaposto rimessa, trascinamento al
+  bordo → longitudine rimessa che cala) + nuovo caso in `basemapStyle.test.ts` (fill solo-poligoni + `water-line`).
+  `flow.spec.ts:139` reso robusto: `scrollIntoViewIfNeeded()` prima del clic a coordinate sulla mappa (prima
+  contava sullo scroll lasciato dalla fase 1; con il ritorno in cima il centro mappa finiva sotto la piega).
+  Verifica finale: `tsc --noEmit` pulito, vitest **72/72**, Playwright **12/12** su `npm run build` + `astro preview`
+  (spento l'`astro dev` rimasto sulla 4321: in dev la CSP non c'è e `site.spec.ts` fallirebbe).
