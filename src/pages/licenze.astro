@@ -10,9 +10,32 @@ const librerie = [
   { nome: '@mapbox/vector-tile 3.0.0', lic: 'BSD-3-Clause', file: 'BSD-3-Clause-vector-tile.txt' },
   { nome: 'sql.js-fts5 1.4.0 (SQLite in WASM, SQLite è di pubblico dominio)', lic: 'MIT', file: 'MIT-sql.js-fts5.txt' },
   { nome: 'SheetJS Community Edition (xlsx) 0.20.3', lic: 'Apache-2.0', file: 'Apache-2.0-SheetJS-xlsx.txt' },
-  { nome: 'React / React DOM 19.3.1', lic: 'MIT', file: 'MIT-React.txt' },
+  { nome: 'React / React DOM 19.3.1 (+ scheduler, jsx-runtime)', lic: 'MIT', file: 'MIT-React.txt' },
+  { nome: 'Astro 7.5.3 (runtime delle isole, client-*.js)', lic: 'MIT', file: 'MIT-Astro.txt' },
+  { nome: 'Vite / Rolldown (helper di interop in dist/)', lic: 'MIT', file: 'MIT-Vite-Rolldown.txt' },
   { nome: 'Noto Sans Regular/Italic (glifi delle etichette mappa)', lic: 'SIL OFL 1.1', file: 'OFL-1.1-NotoSans.txt' },
   { nome: 'Protomaps basemaps (schema e stile delle tile)', lic: 'BSD-3-Clause', file: 'BSD-3-Clause-Protomaps-basemaps.txt' },
+];
+
+// Dipendenze indirette: stanno dentro il bundle e dentro public/maplibre-gl-worker.mjs
+const indirette = [
+  { nome: '@mapbox/point-geometry 1.1.0', lic: 'ISC', file: 'ISC-mapbox-point-geometry.txt' },
+  { nome: '@maplibre/geojson-vt 7.1.1', lic: 'ISC', file: 'ISC-maplibre-geojson-vt.txt' },
+  { nome: '@maplibre/maplibre-gl-style-spec 27.7.0', lic: 'ISC', file: 'ISC-maplibre-gl-style-spec.txt' },
+  { nome: 'earcut 3.3.0', lic: 'ISC', file: 'ISC-earcut.txt' },
+  { nome: 'kdbush 4.1.0', lic: 'ISC', file: 'ISC-kdbush.txt' },
+  { nome: 'potpack 2.1.0', lic: 'ISC', file: 'ISC-potpack.txt' },
+  { nome: 'quickselect 3.0.0', lic: 'ISC', file: 'ISC-quickselect.txt' },
+  { nome: 'tinyqueue 3.0.0', lic: 'ISC', file: 'ISC-tinyqueue.txt' },
+  { nome: '@maplibre/vt-pbf 4.3.5', lic: 'MIT', file: 'MIT-maplibre-vt-pbf.txt' },
+  { nome: 'bidi-js 1.1.0', lic: 'MIT', file: 'MIT-bidi-js.txt' },
+  { nome: 'gl-matrix 3.4.4', lic: 'MIT', file: 'MIT-gl-matrix.txt' },
+  { nome: 'murmurhash-js 1.0.0', lic: 'MIT', file: 'MIT-murmurhash-js.txt' },
+  { nome: 'zustand 5.1.1', lic: 'MIT', file: 'MIT-zustand.txt' },
+  { nome: 'fflate 0.8.4 (via PMTiles)', lic: 'MIT', file: 'MIT-fflate.txt' },
+  { nome: '@mapbox/tiny-sdf 2.3.0', lic: 'BSD-2-Clause', file: 'BSD-2-Clause-mapbox-tiny-sdf.txt' },
+  { nome: '@mapbox/unitbezier 1.0.0', lic: 'BSD-2-Clause', file: 'BSD-2-Clause-mapbox-unitbezier.txt' },
+  { nome: '@maplibre/mlt 1.6.1', lic: 'MIT OR Apache-2.0 (si applica MIT)', file: 'MIT-OR-Apache-2.0-maplibre-mlt.txt' },
 ];
 ---
 <Base title="Licenze" description="Licenze di Percorso Scuolabus: codice EUPL-1.2, dati ODbL 1.0, librerie di terzi con i testi completi.">
@@ -21,7 +44,7 @@ const librerie = [
   <section class="card">
     <h2>Codice · EUPL-1.2</h2>
     <p>
-      Il codice di Percorso Scuolabus è di <strong>© 2026 Yvan</strong> ed è distribuito con la
+      Il codice di Percorso Scuolabus è di <strong>© 2026 Yvan (xYvanB)</strong> ed è distribuito con la
       <a href="https://eupl.eu/1.2/it/" rel="noopener">European Union Public Licence v. 1.2</a>
       (copyleft: chi lo modifica e lo distribuisce rilascia le modifiche con la stessa licenza; le opere
       combinate con GPL/AGPL/MPL/LGPL/CC BY-SA sono coperte dall'Appendice della licenza).
@@ -36,10 +59,16 @@ const librerie = [
   <section class="card">
     <h2>Dati e mappa · ODbL 1.0</h2>
     <p>
-      Gli indici indirizzi (<code>addr-*.sqlite.gz</code>) e le mappe offline (<code>map-*.pmtiles</code>) sono
-      derivati da <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> e vanno
-      sotto <strong>Open Database License 1.0</strong> (attribuzione + share-alike), non sotto EUPL.
+      Gli indici indirizzi (<code>addr-*.sqlite.gz</code>), le mappe offline (<code>map-*.pmtiles</code>) e i
+      file di esempio (<code>bambini-40.csv</code>, <code>mock-bambini.xlsx</code>, <code>prova-30-*.json</code>:
+      nomi inventati, civici OSM reali) sono derivati da
+      <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> e vanno sotto
+      <strong>Open Database License 1.0</strong> (attribuzione + share-alike), non sotto EUPL.
       Tile e schema: Protomaps basemaps.
+    </p>
+    <p>
+      Stampa ed Excel riportano «© OpenStreetMap contributors · ODbL 1.0 · openstreetmap.org/copyright», così
+      l'attribuzione resta leggibile anche su carta.
     </p>
     <p>
       <a href={`${base}/licenses/ODbL-1.0.txt`}>Testo ODbL 1.0</a> ·
@@ -57,9 +86,26 @@ const librerie = [
         </li>
       ))}
     </ul>
+  </section>
+
+  <section class="card">
+    <h2>Dipendenze indirette (dentro il bundle e il worker della mappa)</h2>
+    <p>
+      Arrivano con MapLibre GL JS (16) e PMTiles (fflate): sono minificate in
+      <code>dist/_astro/*.js</code> e in <code>public/maplibre-gl-worker.mjs</code>, quindi il testo di ogni
+      licenza è qui sotto.
+    </p>
+    <ul>
+      {indirette.map((l) => (
+        <li>
+          <a href={`${base}/licenses/${l.file}`}>{l.nome}</a> — {l.lic}
+        </li>
+      ))}
+    </ul>
     <p class="small muted">
-      Elenco completo con le versioni e gli strumenti di sviluppo (Astro, Vite, TypeScript, Vitest, Playwright):
-      <code>NOTICE</code> nel repository. Tutti i testi stanno in <code>public/licenses/</code>.
+      Elenco completo con le versioni e gli strumenti di sviluppo (TypeScript, Vitest, Playwright,
+      better-sqlite3): <code>NOTICE</code> nel repository. Tutti i testi stanno in
+      <code>public/licenses/</code>.
     </p>
   </section>
 </Base>
