@@ -112,6 +112,7 @@ test('nessun dato personale in localStorage: la cache indirizzi non contiene nom
     return out;
   });
   expect(Object.keys(snapshot)).toContain('scuolabus.geocache');
+  expect(Object.keys(snapshot)).not.toContain('scuolabus.bozza');
   const geocache = JSON.parse(snapshot['scuolabus.geocache']) as Record<string, unknown>;
   expect(Object.keys(geocache).length).toBe(40);
   for (const [k, v] of Object.entries(geocache)) {
@@ -152,6 +153,7 @@ test('indirizzo non trovato: niente match silenzioso, si posiziona sulla mappa',
   await expect(page.getByText('Clicca sulla mappa per posizionare')).toBeVisible();
   const map = page.locator('.map-card .map-view');
   await expect(map).toBeVisible();
+  await map.scrollIntoViewIfNeeded();
   await page.waitForTimeout(800);
   const box = await map.boundingBox();
   if (!box) throw new Error('mappa senza dimensioni');
@@ -160,11 +162,40 @@ test('indirizzo non trovato: niente match silenzioso, si posiziona sulla mappa',
   await expect(page.locator('.addr-item .badge').filter({ hasText: 'segnato sulla mappa' })).toHaveCount(1);
   // ora si può proseguire: 1 tappa servita, 1 tra i da correggere
   await page.getByRole('button', { name: /Avanti: scuola e mezzi/ }).click();
+  // tappa finta: un clic sulla mappa aggiunge un punto tecnico senza bambini
+  await page.getByRole('button', { name: /Aggiungi tappa finta sulla mappa/ }).click();
+  const fakeMap = page.locator('.map-card .map-view').last();
+  await expect(fakeMap).toBeVisible();
+  await page.waitForTimeout(700);
+  await fakeMap.click({ position: { x: 200, y: 150 } });
+  await expect(page.locator('.fake-list input').first()).toHaveValue('Tappa tecnica 1');
   await page.getByRole('button', { name: 'Calcola percorsi' }).click();
   await expect(page.getByText('Percorsi calcolati')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/veicoli usati ·/)).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole('heading', { name: /Non serviti/ })).toBeVisible();
   await expect(page.getByText('indirizzo da correggere').first()).toBeVisible();
+  await expect(page.getByText(/tappa tecnica/).first()).toBeVisible();
+});
+
+test('più aree e indirizzo aggiunto a mano dalla fase Indirizzi', async ({ page }) => {
+  const errs = trackErrors(page);
+  await page.goto('/app/', { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: '2 · Indirizzi' }).click();
+  // multi-area: Neviano già attivo, si aggiunge Traversetolo
+  await page.getByRole('checkbox', { name: /Traversetolo/ }).check();
+  // indirizzo reale del dataset di Traversetolo, inserito a mano
+  await page.locator('.manual-add summary').click();
+  await page.getByLabel('Nome bambino (facoltativo)').fill('Bimbo Manuale');
+  await page.getByLabel('Via', { exact: true }).fill('Largo Cesare Battisti');
+  await page.getByLabel('Civico', { exact: true }).fill('38a');
+  await page.getByLabel('Comune', { exact: true }).fill('Traversetolo');
+  await page.getByRole('button', { name: 'Aggiungi indirizzo' }).click();
+  await expect(page.getByText('1/1 indirizzi pronti')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.addr-item .badge').filter({ hasText: 'trovato 1.00' })).toHaveCount(1);
+  await expect(page.getByText(/Bimbo Manuale/)).toBeVisible();
+  await page.getByRole('button', { name: 'Rimuovi' }).click();
+  await expect(page.locator('.addr-item')).toHaveCount(0);
+  expect(errs).toEqual([]);
 });
 
 test('file mock Excel: mappatura automatica, righe da sistemare, dubbio e non trovato', async ({ page }) => {
@@ -185,8 +216,14 @@ test('file mock Excel: mappatura automatica, righe da sistemare, dubbio e non tr
   await expect(page.locator('.addr-item .badge').filter({ hasText: 'da confermare 0.84' })).toHaveCount(1);
   await expect(page.locator('.addr-item .badge').filter({ hasText: 'non trovato' })).toHaveCount(1);
   await expect(page.locator('.addr-item .badge').filter({ hasText: 'trovato 1.00' })).toHaveCount(16);
+  // anche un indirizzo «trovato 1.00» si può riaprire e correggere
+  const foundItem = page.locator('.addr-item').filter({ hasText: 'trovato 1.00' }).first();
+  await foundItem.getByRole('button', { name: 'Modifica' }).click();
+  await expect(foundItem.getByRole('button', { name: 'Cerca' })).toBeVisible();
+  await expect(foundItem.getByRole('button', { name: 'Ripristina' })).toBeVisible();
+  await foundItem.getByRole('button', { name: 'Chiudi' }).click();
   // conferma del candidato proposto
-  await page.getByRole('button', { name: /Usa piazza matteotti 14, Bazzano/ }).click();
+  await page.getByRole('button', { name: /Usa piazza matteotti 14, Ciano d'Enza/ }).click();
   await expect(page.getByText('17/18 indirizzi pronti')).toBeVisible();
 
   // ricerca sulla mappa: via senza civico → risultati «via», clic centra a zoom 15
@@ -204,7 +241,7 @@ test('file mock Excel: mappatura automatica, righe da sistemare, dubbio e non tr
   await notFound.getByRole('button', { name: 'Segna sulla mappa' }).click();
   await page.fill('#map-search-input', 'Piazza Matteotti 14');
   await page.click('#map-search-btn');
-  await expect(page.locator('.map-suggestion').first()).toContainText('Piazza Matteotti 14, Bazzano');
+  await expect(page.locator('.map-suggestion').first()).toContainText(/Piazza Matteotti 14, Ciano/);
   await page.locator('.map-suggestion').first().click();
   await expect(page.getByText('18/18 indirizzi pronti')).toBeVisible();
   await expect(page.locator('.addr-item .badge').filter({ hasText: 'segnato sulla mappa' })).toHaveCount(1);
@@ -214,6 +251,68 @@ test('file mock Excel: mappatura automatica, righe da sistemare, dubbio e non tr
   await expect(page.getByText('16/18 indirizzi pronti')).toBeVisible();
   await expect(page.locator('.addr-item .badge').filter({ hasText: 'da confermare 0.84' })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Segna sulla mappa' })).toHaveCount(2);
-  await page.getByRole('button', { name: /Usa piazza matteotti 14, Bazzano/ }).click();
+  await page.getByRole('button', { name: /Usa piazza matteotti 14, Ciano d'Enza/ }).click();
   await expect(page.getByText('17/18 indirizzi pronti')).toBeVisible();
+});
+
+test('file senza intestazioni: prima riga = dati, preset senza nomi, cancella dati locali', async ({ page }) => {
+  const csv = [
+    'Mario Rossi;Via Prova 12/A;Borgo Prova;sì;sì;no',
+    'Lucia Bianchi;Via Roma 3;Borgo Prova;sì;sì;no',
+  ].join('\n');
+  const path = test.info().outputPath('senza-intestazioni.csv');
+  fs.writeFileSync(path, csv);
+  await page.goto('/app/', { waitUntil: 'networkidle' });
+  await page.setInputFiles('#file-input', path);
+  // la prima riga non è diventata intestazione: colonne sintetiche, bambino tra i dati
+  await expect(page.locator('#map-nome option').filter({ hasText: 'Colonna 1' })).toHaveCount(1);
+  await expect(page.locator('#sheet-select')).toHaveCount(0);
+  await page.locator('#map-nome').selectOption('0');
+  await page.locator('#map-via').selectOption('1');
+  await page.locator('#map-comune').selectOption('2');
+  await page.locator('#map-usa_andata').selectOption('3');
+  await page.locator('#map-usa_ritorno').selectOption('4');
+  await page.locator('#map-wc').selectOption('5');
+  await expect(page.getByText('2 bambini validi')).toBeVisible();
+  await page.fill('#preset-name', 'Senza intestazioni');
+  await page.getByRole('button', { name: 'Salva', exact: true }).click();
+  await expect(page.getByText('Preset «Senza intestazioni» salvato.')).toBeVisible();
+
+  const stored = await page.evaluate(() => {
+    const out: Record<string, string> = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)!;
+      if (k.startsWith('scuolabus.')) out[k] = localStorage.getItem(k)!;
+    }
+    return out;
+  });
+  expect(stored['scuolabus.mappings']).toContain('Colonna 1');
+  expect(Object.keys(stored)).not.toContain('scuolabus.bozza');
+  for (const v of Object.values(stored)) {
+    expect(v).not.toContain('Mario Rossi');
+    expect(v).not.toContain('Via Prova');
+  }
+
+  await page.getByRole('button', { name: 'Cancella tutti i dati locali' }).click();
+  await expect(page.getByText('Tutti i dati locali sono stati cancellati.')).toBeVisible();
+  const keysAfterClear = await page.evaluate(() => {
+    const out: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)!;
+      if (k.startsWith('scuolabus.')) out.push(k);
+    }
+    return out;
+  });
+  expect(keysAfterClear).toEqual([]);
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: 'Percorso Scuolabus' })).toBeVisible();
+  const keysAfterReload = await page.evaluate(() => {
+    const out: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)!;
+      if (k.startsWith('scuolabus.')) out.push(k);
+    }
+    return out;
+  });
+  expect(keysAfterReload).toEqual([]);
 });
