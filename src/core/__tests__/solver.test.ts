@@ -286,6 +286,26 @@ describe('solve()', () => {
   });
 });
 
+describe('tappe finte (tecniche, senza bambini)', () => {
+  it('viene servita come le altre tappe e compare nel giro', () => {
+    const defs = [...ring(3, 0.02), { lat: 45.53, lon: 8.03 }];
+    const inst = makeInstance(
+      [
+        { ...defs[0], seats: 1 },
+        { ...defs[1], seats: 1 },
+        { ...defs[2], seats: 1 },
+        { ...defs[3], seats: 0, wc: 0 },
+      ],
+      [{ id: 'A', seats: 10 }],
+    );
+    const res = solve(inst.input);
+    expect(res.unserved).toHaveLength(0);
+    const served = res.routes.flatMap((r) => r.stops);
+    expect(served).toHaveLength(4);
+    expect(served).toContain(3);
+  });
+});
+
 describe('schedule()', () => {
   it('produce orari coerenti, tempi a bordo e GeoJSON', () => {
     const defs = ring(5, 0.02);
