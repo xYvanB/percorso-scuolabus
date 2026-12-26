@@ -70,6 +70,49 @@ test('PWA: dopo la prima visita il playground funziona offline', async ({ page, 
   await context.setOffline(false);
 });
 
+test('prima visita: i dataset si preparano da soli e /app funziona offline', async ({ page, context }) => {
+  const external = trackExternal(page);
+  await page.goto('/', { waitUntil: 'networkidle' });
+  // dalla home, senza aprire l'app: il riscaldatore mette in cache indirizzi (tutte le aree) e mappe intere
+  const cached = await page.evaluate(async () => {
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    for (let i = 0; i < 160; i++) {
+      const data = (await caches.keys()).find((n) => n.endsWith('-data'));
+      if (data) {
+        const urls = (await (await caches.open(data)).keys()).map((k) => new URL(k.url).pathname);
+        const maps = urls.filter((u) => u.endsWith('.pmtiles')).length;
+        const addr = urls.filter((u) => u.endsWith('.sqlite.gz')).length;
+        if (maps >= 2 && addr >= 2) return urls;
+      }
+      await wait(250);
+    }
+    return [];
+  });
+  expect(cached.filter((u) => u.endsWith('.pmtiles')).length).toBeGreaterThanOrEqual(2);
+  expect(cached.filter((u) => u.endsWith('.sqlite.gz')).length).toBeGreaterThanOrEqual(2);
+
+  // badge di stato nell'app e poi tutto il flusso di geocodifica senza rete
+  await page.goto('/app/', { waitUntil: 'networkidle' });
+  await expect(page.getByText('Dati offline pronti')).toBeVisible({ timeout: 15_000 });
+  // anche i moduli caricati a richiesta (Excel, export, mappa) sono in cache del SW
+  await page.waitForFunction(async () => {
+    const shell = (await caches.keys()).find((n) => n.endsWith('-shell'));
+    if (!shell) return false;
+    const urls = (await (await caches.open(shell)).keys()).map((k) => new URL(k.url).pathname);
+    return urls.some((u) => /\/_astro\/xlsx\.[^/]+\.js$/.test(u)) && urls.some((u) => /\/_astro\/MapView\.[^/]+\.js$/.test(u));
+  });
+  await context.setOffline(true);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#app-fallback')).toHaveCount(0);
+  await expect(page.locator('astro-island h1')).toContainText('Percorso Scuolabus');
+  await page.setInputFiles('#file-input', 'public/data/bambini-40.csv');
+  await expect(page.getByText('40 bambini validi')).toBeVisible();
+  await page.getByRole('button', { name: /Avanti: indirizzi/ }).click();
+  await expect(page.getByText('40/40 indirizzi pronti')).toBeVisible({ timeout: 30_000 });
+  await context.setOffline(false);
+  expect(external).toEqual([]);
+});
+
 test('privacy: 10 righe sui dati e nessun analytics nel sorgente', async ({ page }) => {
   await page.goto('/privacy/');
   await expect(page.locator('ol li')).toHaveCount(10);

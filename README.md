@@ -74,7 +74,7 @@ src/pages/{index,app,privacy,playground}.astro · docs/[...slug].astro · dati/[
 src/components/{App.tsx,MapView.tsx,basemapStyle.ts,PrintSheet.tsx,PrintSheet.astro,Istruzioni.astro,Playground.tsx}
 src/core/{types,solver,schedule,net,net.worker,geocoder,importer,storage,export,format,regions,norm.mjs}.ts
 src/core/__tests__/*.test.ts                (vitest)
-public/{sw.js,manifest.webmanifest,favicon.svg,icon-192.png,icon-512.png,maplibre-gl-worker.mjs}
+public/{sw.js,warm.js,register-sw.js,manifest.webmanifest,favicon.svg,icon-192.png,icon-512.png,maplibre-gl-worker.mjs}
 public/data/{regions.json,prova-30-<id>.json,bambini-40.csv,mock-bambini.xlsx,modello-bambini.xlsx}   (dataset grandi: release, gitignored)
 scripts/{copy-vendor.mjs,make-mock.mjs,verify-data.mjs} · data-build/{build.mjs,make-fixture.mjs,README.md} · .github/{workflows/ci.yml,dependabot.yml}
 tests/e2e/*.spec.ts · playwright.config.ts · vitest.config.ts
@@ -103,9 +103,12 @@ LICENSE · NOTICE · NOTES.md
   Non serviti sempre motivati: capacità / orario / tempo a bordo / da correggere.
 - **Geocoder** (`geocoder.ts`): match esatto via+civico → FTS5 bm25 → rerank Dice sui bigrammi → fallback fuzzy;
   `norm()` condivisa con `data-build/build.mjs` (`src/core/norm.mjs`).
-- **PWA**: `sw.js` precache shell + `/_astro/*` cache-first + `data/*` SWR; il `.pmtiles` viene scaricato intero
-  in background e le richieste `Range` vengono servite dal buffer → mappa e geocoder funzionano offline dopo la
-  prima visita dell'area.
+- **PWA pronta alla prima visita**: `sw.js` precache shell (script, glifi delle mappe, worker MapLibre) +
+  `/_astro/*` cache-first + `data/*` SWR; `public/warm.js` (caricato da tutte le pagine in produzione) legge
+  `regions.json` e chiede al SW di mettere in cache **tutti** i dataset (`.sqlite.gz` + `.pmtiles` interi, il
+  `.pmtiles` poi servito a Range dal buffer), mentre l'app prepara indice indirizzi e moduli a richiesta (Excel,
+  export, mappa). In `/app` un badge dice «Preparo i dati per l’offline… n/m» → «Dati offline pronti». Se
+  `regions.json` cambia (dataset rigenerati) il SW svuota da solo la cache dati vecchia (`scuolabus-vN-stamp`).
 
 ### Qualità
 

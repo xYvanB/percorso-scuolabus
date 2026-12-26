@@ -368,14 +368,18 @@ export default function App() {
   const minZoom = useMemo(() => Math.min(...selectedRegions.map((r) => r.minzoom ?? 0), 10), [selectedRegions]);
   const maxZoom = useMemo(() => Math.max(...selectedRegions.map((r) => r.maxzoom ?? 15), 15), [selectedRegions]);
 
-  // Prefetch delle mappe delle aree: il service worker le mette in cache intere (offline dopo la prima visita)
+  // Prefetch delle mappe: lo fa public/warm.js su tutte le pagine (cache intera nel SW, avanzamento via
+  // evento 'scuolabus-warm'). Qui si tiene solo lo stato per il badge «Dati offline pronti».
+  const [warm, setWarm] = useState<{ state: string; done: number; total: number } | null>(null);
   useEffect(() => {
-    if (!mapUrls.length || typeof fetch === 'undefined') return;
-    const t = setTimeout(() => {
-      for (const url of mapUrls) fetch(url).catch(() => {});
-    }, 400);
-    return () => clearTimeout(t);
-  }, [mapUrls]);
+    const onWarm = (e: Event) => {
+      const d = (e as CustomEvent).detail as { state?: string; done?: number; total?: number } | null;
+      if (!d || typeof d.state !== 'string') return;
+      setWarm({ state: d.state, done: Number(d.done) || 0, total: Number(d.total) || 0 });
+    };
+    window.addEventListener('scuolabus-warm', onWarm);
+    return () => window.removeEventListener('scuolabus-warm', onWarm);
+  }, []);
 
   const sheet: SheetData | null = workbook?.sheets[sheetIdx] ?? null;
   /** prima riga non riconosciuta: chiediamo se sono titoli (solo finché non si è risposto, per quel foglio) */
@@ -466,8 +470,36 @@ export default function App() {
       return geo;
     });
     geocoderPromiseRef.current = { key, promise };
+    // se fallisce (rete/dataset) non si lascia il rifiuto appeso: al prossimo tentativo si ricarica
+    promise.catch(() => {
+      if (geocoderPromiseRef.current?.promise === promise) geocoderPromiseRef.current = null;
+    });
     return promise;
   }, []);
+
+  // Prima visita: oltre ai dataset (public/warm.js) si preparano subito indice indirizzi e moduli caricati
+  // a richiesta (Excel, export, mappa): primo uso immediato e tutto in cache del SW per l'offline.
+  const [appReady, setAppReady] = useState(false);
+  useEffect(() => {
+    if (!selectedRegions.length) return;
+    let cancelled = false;
+    const t = window.setTimeout(() => {
+      Promise.all([
+        ensureGeocoder(selectedRegions),
+        import('../core/workbook'),
+        import('../core/export'),
+        import('./MapView'),
+      ])
+        .catch(() => {})
+        .then(() => {
+          if (!cancelled) setAppReady(true);
+        });
+    }, 500);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [selectedRegions, ensureGeocoder]);
 
   // ricalcola gli indirizzi mancanti/dati (usata all'ingresso nello step e dopo "Svuota cache")
   const runGeocode = useCallback(
@@ -1745,6 +1777,16 @@ export default function App() {
             Nuovo file
           </button>
         </nav>
+        {warm &&
+          (warm.state === 'done' && appReady ? (
+            <p className="badge ok" role="status">
+              Dati offline pronti: mappa e indirizzi già scaricati
+            </p>
+          ) : (
+            <p className="small muted" role="status">
+              Preparo i dati per l’offline… {warm.done}/{warm.total}
+            </p>
+          ))}
       </header>
 
       {error && (

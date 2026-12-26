@@ -493,3 +493,27 @@ Tre segnalazioni dell'utente, tutte chiuse con verifica in browser (dev + build 
   preset con nomi, idempotenza); e2e in `hardening.spec.ts` (file con due fogli: risposta sul secondo,
   si resta lì, il primo non cambia; password salvata con spazi e riaperta con spazi) e `flow.spec.ts`
   (intestazione del foglio di marcia con due aree).
+
+## Prima visita già pronta (2026-12-26)
+
+Obiettivo: chi apre il sito trova mappa e indirizzi già scaricati (niente attesa alla prima area selezionata).
+
+- **`public/warm.js`** (nuovo, caricato da `Base.astro` in produzione su **tutte** le pagine, come `register-sw.js`):
+  a 400 ms dal `load` legge `data/regions.json`, mette in fila `addr` di tutte le aree e poi le `map`, aspetta che
+  il SW controlli la pagina (`ready` + `controllerchange`, max 6 s) e gli manda `{type:'warm', urls}`; senza SW
+  ricade su `fetch` in sequenza (cache HTTP). Avanzamento via evento `window` `scuolabus-warm`
+  (`{state:'start'|'progress'|'done', done, total, file}`).
+- **`public/sw.js`** (v5): `message` handler `warm` che riempie `scuolabus-v5-data` (`loadFull` per i `.pmtiles`,
+  `cache.put` per gli altri) e risponde al client con l'avanzamento; `SHELL_URLS` ora include `warm.js`,
+  `register-sw.js` e i **6 glifi** dei font (prima offline le etichette della mappa cadevano sul font di sistema);
+  il routing cache-first copre tutti i file statici della shell (`SHELL_FILES`), non solo `/_astro/*` e `/fonts/`;
+  `activate` confronta `data/regions.json` con quello in `scuolabus-v5-stamp` e, se è cambiato, svuota la cache
+  dati (niente più dataset vecchi in cache dopo una rigenerazione senza bump di `VERSION`).
+- **`App.tsx`**: via il vecchio prefetch dei soli pmtiles selezionati; nuovo effetto che a 500 ms prepara
+  `ensureGeocoder(selectedRegions)` + `import()` di workbook/export/MapView (`appReady`); badge in testa
+  «Preparo i dati per l’offline… n/m» → «Dati offline pronti: mappa e indirizzi già scaricati» (solo a `warm`
+  finito **e** `appReady`). `ensureGeocoder` ora azzera il rifiuto appeso, così un errore di rete non resta
+  incollato fino al reload.
+- **Test**: nuovo e2e in `site.spec.ts` (dalla home si popola la cache con 2 `.sqlite.gz` + 2 `.pmtiles`; in `/app`
+  compare il badge; poi offline: reload, import di `bambini-40.csv` e 40/40 geocodificati).
+  Verifica finale: `tsc` pulito, vitest 91/91, Playwright 18/18, build 12 pagine.

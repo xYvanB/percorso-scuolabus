@@ -77,7 +77,7 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
   geocoding: {
     title: 'Geocoding e correzioni',
     intro:
-      'L’indice civici (SQLite + FTS5) è scaricato una volta come file statico e interrogato con sql.js/WASM: nessuna richiesta a servizi esterni.',
+      'L’indice civici (SQLite + FTS5) è scaricato una volta come file statico e interrogato con sql.js/WASM: nessuna richiesta a servizi esterni. Alla prima visita il service worker prepara da solo tutti i dataset (indici e mappe) e l’app lo dice in testa con «Dati offline pronti».',
     sections: [
       {
         h: 'Come cerca',
