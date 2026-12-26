@@ -55,7 +55,7 @@ export default function Playground() {
         if (cancelled) return;
         setGeo(g);
         try {
-          const res = await fetch(dataUrl('data/prova-30.json'));
+          const res = await fetch(dataUrl(`data/prova-30-${region.id}.json`));
           if (res.ok) {
             const json = await res.json();
             if (!cancelled) setSample(json.righe || []);

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   FIELDS,
   autoDetectMapping,
@@ -15,9 +15,17 @@ import {
 import {
   dataUrl,
   loadRegions,
+  unionBbox,
   type RegionInfo,
 } from '../core/regions';
-import { loadGeocoder, Geocoder, type GeoCandidate, type GeoResult, type GeoSuggestion } from '../core/geocoder';
+import {
+  loadGeocoder,
+  MultiGeocoder,
+  type GeoCandidate,
+  type GeoIndex,
+  type GeoResult,
+  type GeoSuggestion,
+} from '../core/geocoder';
 import { NetSession, type MatrixOutput } from '../core/net';
 import { ctxFromInput, solve } from '../core/solver';
 import { schedule as buildSchedule, REASON_LABEL, type ScheduleResult, type UnservedStop } from '../core/schedule';
@@ -44,26 +52,39 @@ import {
   roundCoord,
 } from '../core/format';
 import {
+  clearAllLocalData,
   clearGeocache,
+  clearLegacyLocalData,
   geoKey,
   loadConfig,
   loadGeocache,
   loadMappingPresets,
+  removeGeocacheEntry,
   saveConfig,
-  saveDraft,
   saveGeocacheEntry,
   saveMappingPreset,
 } from '../core/storage';
+import { isRecord, parseParams, parseSchool, parseVehicles } from '../core/validate';
+import { chunkLoadErrorMessage, installChunkReload, isChunkLoadError } from '../core/chunks';
 import type { MapMarker } from './MapView';
+
+// chunk lazy mancanti (pagina vecchia dopo un deploy / cambio di server) → reload automatico
+installChunkReload();
 
 // MapLibre pesa: si carica solo quando serve davvero la mappa
 const MapView = lazy(() => import('./MapView'));
 import PrintSheet from './PrintSheet.tsx';
-import type { Scenario } from '../core/export';
+import type { FakeStop, Scenario } from '../core/export';
 
 type Step = 'import' | 'geocode' | 'config' | 'results';
-type PickTarget = { kind: 'address'; key: string } | { kind: 'school' } | { kind: 'depot'; vehicleId: string } | null;
+type PickTarget =
+  | { kind: 'address'; key: string }
+  | { kind: 'school' }
+  | { kind: 'depot'; vehicleId: string }
+  | { kind: 'fake' }
+  | null;
 
+/** Tooltip informativo accessibile: si apre con clic/tastiera, si vede anche in hover. */
 interface AddrEntry {
   key: string;
   via: string;
@@ -142,16 +163,69 @@ const defaultVehicles: Vehicle[] = [
   },
 ];
 
+function InfoTip({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="tip-wrap">
+      <button
+        type="button"
+        className="tip-btn"
+        aria-label={label}
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((o) => !o)}
+      >
+        ?
+      </button>
+      <span id={id} role="tooltip" className={`tip-panel${open ? ' open' : ''}`}>
+        {children}
+      </span>
+    </span>
+  );
+}
+
+function configSnapshot(c: {
+  regionIds: string[];
+  vehicles: Vehicle[];
+  school: School;
+  params: SolveParams;
+  mapping: Mapping;
+}): string {
+  return JSON.stringify({
+    regionIds: c.regionIds,
+    vehicles: c.vehicles,
+    school: c.school,
+    params: c.params,
+    mapping: c.mapping,
+  });
+}
+
 export default function App() {
   const [step, setStep] = useState<Step>('import');
   const [regions, setRegions] = useState<RegionInfo[]>([]);
-  const [regionId, setRegionId] = useState('');
+  const [regionIds, setRegionIds] = useState<string[]>([]);
   const [workbook, setWorkbook] = useState<WorkbookData | null>(null);
   const [sheetIdx, setSheetIdx] = useState(0);
   const [mapping, setMapping] = useState<Mapping>({});
   const [presets, setPresets] = useState<Record<string, { headers: string[]; mapping: Mapping }>>({});
   const [presetName, setPresetName] = useState('');
   const [children, setChildren] = useState<ChildRecord[]>([]);
+  /** bambini aggiunti a mano dalla fase Indirizzi (restano solo in memoria finché non salvi lo scenario) */
+  const [manualKids, setManualKids] = useState<ChildRecord[]>([]);
+  /** tappe tecniche senza bambini: forzano il passaggio su una strada */
+  const [fakeStops, setFakeStops] = useState<FakeStop[]>([]);
+  const [manualForm, setManualForm] = useState({
+    nome: '',
+    via: '',
+    civico: '',
+    cap: '',
+    comune: '',
+    usaAndata: true,
+    usaRitorno: true,
+    wc: false,
+  });
+  const [manualError, setManualError] = useState('');
+  const [editOpen, setEditOpen] = useState<Record<string, boolean>>({});
   const [geoMap, setGeoMap] = useState<Record<string, GeoState>>({});
   const [geoBusy, setGeoBusy] = useState(false);
   const [geoError, setGeoError] = useState('');
@@ -177,16 +251,17 @@ export default function App() {
   const [mapSearchEmpty, setMapSearchEmpty] = useState(false);
   const [searchPoint, setSearchPoint] = useState<{ lat: number; lon: number } | null>(null);
 
-  const geocoderRef = useRef<Geocoder | null>(null);
-  const geocoderRegionRef = useRef('');
-  const geocoderPromiseRef = useRef<Promise<Geocoder> | null>(null);
+  const geocoderRef = useRef<{ key: string; geo: GeoIndex } | null>(null);
+  const geocoderPromiseRef = useRef<{ key: string; promise: Promise<GeoIndex> } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const sessionRef = useRef<NetSession | null>(null);
   const pathCacheRef = useRef<Map<string, [number, number][]>>(new Map());
   const mapRef = useRef<import('maplibre-gl').MapLibreMap | null>(null);
   const resultsRef = useRef<HTMLDivElement | null>(null);
   const geoBusyRef = useRef(false);
+  const mapCardRef = useRef<HTMLElement | null>(null);
   const restoredRef = useRef(false);
+  const lastConfigJsonRef = useRef('');
 
   useEffect(() => {
     return () => {
@@ -195,39 +270,93 @@ export default function App() {
     };
   }, []);
 
-  // ---- avvio: manifest aree + configurazione salvata + bozza ----
+  // ---- avvio: manifest aree + configurazione salvata ----
   useEffect(() => {
     // rimuove il fallback statico della pagina (LCP immediato)
     document.getElementById('app-fallback')?.remove();
+    clearLegacyLocalData();
     loadRegions()
       .then((r) => {
         setRegions(r);
         const cfg = loadConfig();
         setPresets(loadMappingPresets());
-        const savedRegion = cfg.regionId && r.some((x) => x.id === cfg.regionId) ? cfg.regionId : r[0]?.id || '';
-        setRegionId((prev) => prev || savedRegion);
+        const savedIds = (Array.isArray(cfg.regionIds) ? cfg.regionIds : []).filter((id) => r.some((x) => x.id === id));
+        const savedRegion = savedIds.length
+          ? savedIds
+          : [cfg.regionId && r.some((x) => x.id === cfg.regionId) ? cfg.regionId : r[0]?.id || ''];
+        setRegionIds((prev) => (prev.length ? prev : savedRegion));
         if (!restoredRef.current) {
           restoredRef.current = true;
-          if (cfg.vehicles?.length) setVehicles(cfg.vehicles);
-          if (cfg.school) setSchool(cfg.school);
-          if (cfg.params) setParams({ ...DEFAULT_PARAMS, ...cfg.params });
-          if (cfg.mapping) setMapping(cfg.mapping);
+          let nextVehicles = defaultVehicles;
+          let nextSchool = defaultSchool;
+          let nextParams = DEFAULT_PARAMS;
+          let nextMapping: Mapping = {};
+          try {
+            if (cfg.vehicles?.length) nextVehicles = parseVehicles(cfg.vehicles);
+          } catch {
+            /* config locale malformata: restano i valori di default */
+          }
+          try {
+            if (cfg.school) nextSchool = parseSchool(cfg.school);
+          } catch {
+            /* ignora scuola malformata */
+          }
+          try {
+            if (cfg.params) nextParams = parseParams(cfg.params);
+          } catch {
+            /* ignora parametri malformati */
+          }
+          if (isRecord(cfg.mapping)) nextMapping = cfg.mapping as Mapping;
+          setVehicles(nextVehicles);
+          setSchool(nextSchool);
+          setParams(nextParams);
+          setMapping(nextMapping);
+          lastConfigJsonRef.current = configSnapshot({
+            regionIds: savedRegion,
+            vehicles: nextVehicles,
+            school: nextSchool,
+            params: nextParams,
+            mapping: nextMapping,
+          });
         }
       })
       .catch((e) => setError(String(e.message || e)));
   }, []);
 
-  const region = useMemo(() => regions.find((r) => r.id === regionId) || null, [regions, regionId]);
-
-  // Prefetch della mappa dell'area: il service worker la mette in cache intera (offline dopo la prima visita)
+  // Cambiando fase si torna in cima alla pagina: la mappa a destra (fasi 2 e 3) resta subito a vista
   useEffect(() => {
-    if (!region || typeof fetch === 'undefined') return;
-    const url = dataUrl(region.map);
+    window.scrollTo({ top: 0, left: 0 });
+  }, [step]);
+
+  // Esc annulla «Segna sulla mappa» e chiude i suggerimenti della ricerca mappa
+  useEffect(() => {
+    if (!pickTarget && !mapSuggestions.length) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setPickTarget(null);
+      setMapSuggestions([]);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pickTarget, mapSuggestions.length]);
+
+  const regionId = regionIds[0] || '';
+  const selectedRegions = useMemo(() => regions.filter((r) => regionIds.includes(r.id)), [regions, regionIds]);
+  const region = selectedRegions[0] || null;
+  const mapUrls = useMemo(() => selectedRegions.map((r) => dataUrl(r.map)), [selectedRegions]);
+  const areaBbox = useMemo(() => unionBbox(selectedRegions), [selectedRegions]);
+  const mapBounds = useMemo(() => selectedRegions.map((r) => r.bbox as [number, number, number, number]), [selectedRegions]);
+  const minZoom = useMemo(() => Math.min(...selectedRegions.map((r) => r.minzoom ?? 0), 10), [selectedRegions]);
+  const maxZoom = useMemo(() => Math.max(...selectedRegions.map((r) => r.maxzoom ?? 15), 15), [selectedRegions]);
+
+  // Prefetch delle mappe delle aree: il service worker le mette in cache intere (offline dopo la prima visita)
+  useEffect(() => {
+    if (!mapUrls.length || typeof fetch === 'undefined') return;
     const t = setTimeout(() => {
-      fetch(url).catch(() => {});
+      for (const url of mapUrls) fetch(url).catch(() => {});
     }, 400);
     return () => clearTimeout(t);
-  }, [region]);
+  }, [mapUrls]);
 
   const sheet: SheetData | null = workbook?.sheets[sheetIdx] ?? null;
 
@@ -240,7 +369,7 @@ export default function App() {
     setChildren(buildChildren(sheet, mapping));
   }, [sheet, mapping]);
 
-  const valid = useMemo(() => validChildren(children), [children]);
+  const valid = useMemo(() => [...validChildren(children), ...manualKids], [children, manualKids]);
   const invalid = useMemo(() => childrenErrors(children), [children]);
 
   const addresses = useMemo<AddrEntry[]>(() => {
@@ -291,50 +420,64 @@ export default function App() {
   const resolvedCount = Object.keys(coordsByKey).length;
   const pendingAddresses = addresses.filter((a) => !coordsByKey[a.key]);
 
-  // ---- salva configurazione (senza nomi) ----
+  // ---- salva configurazione (senza nomi), solo quando cambia davvero ----
   useEffect(() => {
-    if (!regionId && !restoredRef.current) return;
-    saveConfig({ regionId, vehicles, school, params, mapping });
-  }, [regionId, vehicles, school, params, mapping]);
+    if (!regionIds.length && !restoredRef.current) return;
+    const snapshot = configSnapshot({ regionIds, vehicles, school, params, mapping });
+    if (snapshot === lastConfigJsonRef.current) return;
+    lastConfigJsonRef.current = snapshot;
+    saveConfig({ regionId, regionIds, vehicles, school, params, mapping });
+  }, [regionId, regionIds, vehicles, school, params, mapping]);
 
-  // ---- caricamento geocoder quando serve ----
-  const ensureGeocoder = useCallback(async (r: RegionInfo): Promise<Geocoder> => {
-    if (geocoderRef.current && geocoderRegionRef.current === r.id) return geocoderRef.current;
-    if (geocoderPromiseRef.current && geocoderRegionRef.current === r.id) return geocoderPromiseRef.current;
-    geocoderRegionRef.current = r.id;
-    const p = loadGeocoder(dataUrl(r.addr)).then((g) => {
-      geocoderRef.current = g;
-      return g;
+  // ---- caricamento geocoder quando serve (una o più aree) ----
+  const ensureGeocoder = useCallback(async (rs: RegionInfo[]): Promise<GeoIndex> => {
+    const key = rs
+      .map((r) => r.id)
+      .slice()
+      .sort()
+      .join('+');
+    if (geocoderRef.current?.key === key) return geocoderRef.current.geo;
+    if (geocoderPromiseRef.current?.key === key) return geocoderPromiseRef.current.promise;
+    const promise = Promise.all(rs.map((r) => loadGeocoder(dataUrl(r.addr)))).then((list) => {
+      const geo: GeoIndex = list.length === 1 ? list[0] : new MultiGeocoder(list);
+      geocoderRef.current = { key, geo };
+      return geo;
     });
-    geocoderPromiseRef.current = p;
-    return p;
+    geocoderPromiseRef.current = { key, promise };
+    return promise;
   }, []);
 
   // ricalcola gli indirizzi mancanti/dati (usata all'ingresso nello step e dopo "Svuota cache")
   const runGeocode = useCallback(
     async (pending: AddrEntry[]) => {
-      if (!region || !pending.length || geoBusyRef.current) return;
+      if (!selectedRegions.length || !pending.length || geoBusyRef.current) return;
       geoBusyRef.current = true;
       setGeoBusy(true);
       setGeoError('');
       try {
-        const geo = await ensureGeocoder(region);
+        const geo = await ensureGeocoder(selectedRegions);
         const cache = loadGeocache();
         const computed: Record<string, GeoState> = {};
         let processed = 0;
         for (const a of pending) {
           const cached = cache[a.key];
           if (cached) {
+            // la coordinata in cache vince; il match serve solo a mostrare la via canonica
+            const res = geo.find({ street: a.via, num: a.civico, city: a.comune, cap: a.cap });
+            const near = res.best && Math.abs(res.best.lat - cached[0]) < 0.0005 && Math.abs(res.best.lon - cached[1]) < 0.0005;
+            const best: GeoCandidate = near && res.best
+              ? { ...res.best, lat: cached[0], lon: cached[1], conf: 1 }
+              : { id: -1, street: a.via, num: a.civico, cap: a.cap, city: a.comune, lat: cached[0], lon: cached[1], conf: 1 };
             computed[a.key] = {
               status: 'confermato',
               conf: 1,
-              best: { id: -1, street: a.via, num: a.civico, cap: a.cap, city: a.comune, lat: cached[0], lon: cached[1], conf: 1 },
-              candidates: [],
+              best,
+              candidates: res.candidates,
               lat: cached[0],
               lon: cached[1],
             };
           } else {
-            const res = geo.find({ street: a.via, num: a.civico, city: a.comune });
+            const res = geo.find({ street: a.via, num: a.civico, city: a.comune, cap: a.cap });
             const best = res.best;
             if (res.status === 'found' && best) {
               saveGeocacheEntry(a.key, best.lat, best.lon);
@@ -367,17 +510,50 @@ export default function App() {
         geoBusyRef.current = false;
       }
     },
-    [region, ensureGeocoder],
+    [selectedRegions, ensureGeocoder],
   );
 
   // geocodifica automatica entrando nello step indirizzi (o dopo cambio area/file)
   useEffect(() => {
-    if (step !== 'geocode' || !region || !addresses.length) return;
+    if (step !== 'geocode' || !selectedRegions.length || !addresses.length) return;
     const pending = addresses.filter((a) => !geoMap[a.key]);
     if (!pending.length) return;
     void runGeocode(pending);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, region, addresses, runGeocode]);
+  }, [step, selectedRegions, addresses, runGeocode]);
+
+  /** Aggiunge/toglie un'area dati dalla selezione (almeno una resta sempre attiva). */
+  function toggleRegion(id: string) {
+    const next = regionIds.includes(id) ? regionIds.filter((x) => x !== id) : [...regionIds, id];
+    if (!next.length) return;
+    setRegionIds(next);
+    sessionRef.current?.terminate();
+    sessionRef.current = null;
+    pathCacheRef.current.clear();
+    setGeoMap({});
+    setDirResults({});
+    setResultSignature('');
+    setEditOpen({});
+    setSelectedKey(null);
+    setPickTarget(null);
+  }
+
+  /** Riporta un indirizzo al match automatico (toglie la sola correzione in cache per quella chiave). */
+  async function resetAddress(a: AddrEntry) {
+    removeGeocacheEntry(a.key);
+    setGeoMap((prev) => {
+      const next = { ...prev };
+      delete next[a.key];
+      return next;
+    });
+    setEditQueries((q) => {
+      const next = { ...q };
+      delete next[a.key];
+      return next;
+    });
+    setEditOpen((o) => ({ ...o, [a.key]: true }));
+    await runGeocode([a]);
+  }
 
   // ---- import file ----
   async function onFile(file: File | null | undefined) {
@@ -398,11 +574,14 @@ export default function App() {
       setMapping(auto);
       setGeoMap({});
       setEditQueries({});
+      setEditOpen({});
+      setManualKids([]);
+      setManualError('');
       setDirResults({});
       setLocks({ andata: {}, ritorno: {} });
       setNotice('');
     } catch (e) {
-      setImportError(`Lettura fallita: ${(e as Error).message || e}`);
+      setImportError(isChunkLoadError(e) ? chunkLoadErrorMessage('lettura file') : `Lettura fallita: ${(e as Error).message || e}`);
     }
   }
 
@@ -450,17 +629,20 @@ export default function App() {
   }
 
   function searchEdited(key: string) {
-    const geo = geocoderRef.current;
+    const geo = geocoderRef.current?.geo;
     const text = editQueries[key];
     if (!geo || !text?.trim()) return;
     const res: GeoResult = geo.find(text);
     const best = res.best;
+    setSelectedKey(key);
     if (res.status === 'found' && best) {
       saveGeocacheEntry(key, best.lat, best.lon);
       setGeoMap((prev) => ({
         ...prev,
         [key]: { status: 'found', conf: res.conf, best, candidates: res.candidates, lat: best.lat, lon: best.lon },
       }));
+      // se stavo segnando proprio questo indirizzo, il match trovato chiude il segnaposto
+      if (pickTarget?.kind === 'address' && pickTarget.key === key) setPickTarget(null);
     } else {
       setGeoMap((prev) => ({
         ...prev,
@@ -472,6 +654,7 @@ export default function App() {
         },
       }));
     }
+    setEditOpen((o) => ({ ...o, [key]: true }));
   }
 
   function applyCoordinate(p: { lat: number; lon: number }, target: PickTarget) {
@@ -484,12 +667,13 @@ export default function App() {
         [key]: {
           status: 'manuale',
           conf: 1,
-          best: { id: -2, street: prev[key]?.best?.street || '', num: '', cap: '', city: '', lat: p.lat, lon: p.lon, conf: 1 },
+          best: { id: -2, street: '', num: '', cap: '', city: '', lat: p.lat, lon: p.lon, conf: 1 },
           candidates: [],
           lat: p.lat,
           lon: p.lon,
         },
       }));
+      setEditOpen((o) => ({ ...o, [key]: true }));
       setPickTarget(null);
     } else if (target.kind === 'school') {
       setSchool((s) => ({ ...s, lat: roundCoord(p.lat), lon: roundCoord(p.lon) }));
@@ -499,7 +683,57 @@ export default function App() {
         vs.map((v) => (v.id === target.vehicleId ? { ...v, depot: { ...v.depot, lat: roundCoord(p.lat), lon: roundCoord(p.lon) } } : v)),
       );
       setPickTarget(null);
+    } else if (target.kind === 'fake') {
+      const lat = roundCoord(p.lat);
+      const lon = roundCoord(p.lon);
+      setFakeStops((list) => {
+        const n = list.length + 1;
+        return [...list, { id: `f${Date.now().toString(36)}`, label: `Tappa tecnica ${n}`, lat, lon }];
+      });
+      setPickTarget(null);
     }
+  }
+
+  // ---- bambini aggiunti a mano (fase Indirizzi) ----
+  function addManualChild() {
+    const via = manualForm.via.trim();
+    const civico = manualForm.civico.trim();
+    const comune = manualForm.comune.trim();
+    if (!via) {
+      setManualError('Serve almeno la via.');
+      return;
+    }
+    if (!manualForm.usaAndata && !manualForm.usaRitorno) {
+      setManualError('Scegli almeno andata o ritorno.');
+      return;
+    }
+    setManualError('');
+    setManualKids((list) => [
+      ...list,
+      {
+        id: `man${Date.now().toString(36)}${list.length}`,
+        sourceRow: 0,
+        nome: manualForm.nome.trim() || 'Bambino',
+        via,
+        civico,
+        cap: manualForm.cap.trim(),
+        comune,
+        usaAndata: manualForm.usaAndata,
+        usaRitorno: manualForm.usaRitorno,
+        viaRitorno: via,
+        civicoRitorno: manualForm.usaRitorno ? civico : '',
+        capRitorno: manualForm.cap.trim(),
+        comuneRitorno: comune,
+        wc: manualForm.wc,
+        errors: [],
+      },
+    ]);
+    setManualForm({ nome: '', via: '', civico: '', cap: '', comune: manualForm.comune, usaAndata: true, usaRitorno: true, wc: false });
+    setNotice('Indirizzo aggiunto a mano: verrà geocodificato insieme agli altri.');
+  }
+
+  function removeManualChild(id: string) {
+    setManualKids((list) => list.filter((k) => k.id !== id));
   }
 
   function onMapPick(p: { lat: number; lon: number }) {
@@ -507,8 +741,21 @@ export default function App() {
     applyCoordinate(p, pickTarget);
   }
 
+  /** Attiva «segnando sulla mappa» per un elemento e porta la mappa in vista (utile su schermi piccoli). */
+  function startPick(target: Exclude<PickTarget, null>) {
+    setPickTarget(target);
+    if (target.kind === 'address') setSelectedKey(target.key);
+    requestAnimationFrame(() => {
+      const el = mapCardRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const visible = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
+      if (visible < Math.min(r.height, 240)) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+  }
+
   async function runMapSearch() {
-    if (!region) return;
+    if (!selectedRegions.length) return;
     const q = mapQuery.trim();
     if (!q) {
       setMapSuggestions([]);
@@ -516,7 +763,7 @@ export default function App() {
       return;
     }
     try {
-      const geo = geocoderRef.current ?? (await ensureGeocoder(region));
+      const geo = geocoderRef.current?.geo ?? (await ensureGeocoder(selectedRegions));
       const sug = geo.suggest(q, 8);
       setMapSuggestions(sug);
       setMapSearchEmpty(sug.length === 0);
@@ -534,6 +781,15 @@ export default function App() {
   }
 
   function mapSearchUI() {
+    const pickLabel = !pickTarget
+      ? ''
+      : pickTarget.kind === 'address'
+        ? addrLabel(pickTarget.key)
+        : pickTarget.kind === 'school'
+          ? `scuola «${school.name}»`
+          : pickTarget.kind === 'depot'
+            ? `rimessa di «${vehicles.find((v) => v.id === pickTarget.vehicleId)?.name || 'scuolabus'}»`
+            : 'la tappa finta';
     return (
       <div className="map-search-wrap">
         <form
@@ -544,25 +800,39 @@ export default function App() {
           }}
         >
           <label className="sr-only" htmlFor="map-search-input">
-            Cerca via o civico sulla mappa
+            Cerca via o civico
           </label>
           <input
             id="map-search-input"
             value={mapQuery}
             onChange={(e) => setMapQuery(e.target.value)}
-            placeholder="Cerca via o civico sulla mappa (es. Strada Cedogno 3)"
+            placeholder={
+              pickTarget
+                ? 'Via o civico da assegnare…'
+                : 'Via o civico (es. Strada Cedogno 3)'
+            }
           />
-          <button id="map-search-btn" type="submit" className="btn secondary small">
-            Cerca
+          <button
+            id="map-search-btn"
+            type="submit"
+            className="btn secondary small"
+            title="Cerca nell'indice strade: scegli un risultato per andarci sulla mappa"
+          >
+            Cerca sulla mappa
           </button>
         </form>
+        <p className="small muted map-search-hint">
+          {pickTarget
+            ? `Scegli un risultato: diventa subito la posizione di ${pickLabel}.`
+            : 'La ricerca sposta solo la vista della mappa: per cambiare la posizione di un indirizzo usa «Segna sulla mappa» nella sua scheda.'}
+        </p>
         {mapSuggestions.length > 0 && (
           <ul className="map-search-results" aria-label="Risultati ricerca mappa">
             {mapSuggestions.map((sg, i) => (
               <li key={sg.kind + '-' + sg.street + '-' + sg.num + '-' + sg.city + '-' + i}>
                 <button type="button" className="map-suggestion" onClick={() => pickSuggestion(sg)}>
-                  <span className={'badge ' + (sg.kind === 'address' ? 'ok' : 'warn')}>
-                    {sg.kind === 'address' ? 'indirizzo' : 'via'}
+                  <span className={'badge ' + (sg.kind === 'address' ? 'ok' : sg.kind === 'place' ? 'warn' : 'warn')}>
+                    {sg.kind === 'address' ? 'indirizzo' : sg.kind === 'place' ? 'luogo' : 'via'}
                   </span>
                   <span>{sg.label}</span>
                 </button>
@@ -571,7 +841,9 @@ export default function App() {
           </ul>
         )}
         {mapSearchEmpty && (
-          <p className="small muted">Nessun risultato: prova con il nome della via o «via, comune».</p>
+          <p className="small muted">
+            Nessun risultato: prova con il nome della via o «via, comune» (oppure «via, CAP comune»).
+          </p>
         )}
         {searchPoint && pickTarget?.kind === 'address' && (
           <p className="small muted">
@@ -580,6 +852,19 @@ export default function App() {
         )}
       </div>
     );
+  }
+
+  /** Etichetta tappa: usa via/civico/comune trovati dal geocoder quando l'indirizzo è risolto. */
+  function addressStopLabel(key: string, via: string, civ: string, comune: string): string {
+    const g = geoMap[key];
+    const b = g?.best;
+    const resolved = g?.lat != null && g?.lon != null;
+    if (resolved && b && b.street && (g.status === 'found' || g.status === 'confermato')) {
+      const num = b.num || civ || '';
+      const city = b.city || comune;
+      return `${titleCase(b.street)} ${num}${city ? `, ${titleCase(city)}` : ''}`.replace(/\s+/g, ' ').trim();
+    }
+    return `${titleCase(via || 'Via')} ${civ || ''}${comune ? `, ${titleCase(comune)}` : ''}`.replace(/\s+/g, ' ').trim();
   }
 
   // ---- stops per direzione ----
@@ -602,7 +887,7 @@ export default function App() {
       if (!st) {
         st = {
           id: `${dir}:${key}`,
-          label: `${titleCase(via || 'Via')} ${civ || ''}${comune ? `, ${titleCase(comune)}` : ''}`.replace(/\s+/g, ' ').trim(),
+          label: addressStopLabel(key, via, civ, comune),
           lat: coord.lat,
           lon: coord.lon,
           kids: [],
@@ -617,12 +902,23 @@ export default function App() {
       else st.seats++;
     }
     const stops = [...map.values()].sort((a, b) => a.id.localeCompare(b.id));
+    for (const f of fakeStops) {
+      stops.push({
+        id: `${dir}:fake:${f.id}`,
+        label: `${f.label} (tappa tecnica)`,
+        lat: f.lat,
+        lon: f.lon,
+        kids: [],
+        seats: 0,
+        wc: 0,
+      });
+    }
     return { stops, unresolved };
   }
 
   function makeSignature(): string {
     return JSON.stringify({
-      regionId,
+      regionIds,
       school,
       vehicles,
       params,
@@ -706,7 +1002,7 @@ export default function App() {
       const pad = 0.005;
       const workBbox: [number, number, number, number] = [minLon - pad, minLat - pad, maxLon + pad, maxLat + pad];
       const session = new NetSession({
-        mapUrl: dataUrl(region.map),
+        mapUrls,
         bbox: workBbox,
         signal: abort.signal,
         onProgress: (p) => {
@@ -742,7 +1038,7 @@ export default function App() {
           if (!u) {
             u = {
               stop: -1 - unresolvedByKey.size,
-              label: `${titleCase(via || 'Via')} ${civ}, ${titleCase(comune)} — indirizzo da correggere`,
+              label: `${addressStopLabel(k, via, civ, comune)} — indirizzo da correggere`,
               lat: 0,
               lon: 0,
               kids: [],
@@ -1015,6 +1311,7 @@ export default function App() {
       versione: 1,
       creato: new Date().toISOString(),
       regionId,
+      regionIds,
       school,
       vehicles,
       params,
@@ -1042,15 +1339,20 @@ export default function App() {
         comuneRitorno: c.comuneRitorno,
         wc: c.wc,
       })),
+      ...(fakeStops.length ? { fakeStops } : {}),
       locks,
     };
   }
 
   async function saveScenarioFile() {
-    const { downloadText, scenarioJson } = await import('../core/export');
-    const sc = currentScenario();
-    downloadText(`scenario-scuolabus-${new Date().toISOString().slice(0, 10)}.json`, scenarioJson(sc), 'application/json');
-    setNotice('Scenario JSON scaricato.');
+    try {
+      const { downloadText, scenarioJson } = await import('../core/export');
+      const sc = currentScenario();
+      downloadText(`scenario-scuolabus-${new Date().toISOString().slice(0, 10)}.json`, scenarioJson(sc), 'application/json');
+      setNotice('Scenario JSON scaricato.');
+    } catch (e) {
+      setError(isChunkLoadError(e) ? chunkLoadErrorMessage('salvataggio scenario') : `Salvataggio non riuscito: ${(e as Error).message || e}`);
+    }
   }
 
   async function loadScenarioFile(file: File | null | undefined) {
@@ -1058,13 +1360,51 @@ export default function App() {
     setError('');
     try {
       const text = await file.text();
+      let regionHints: string[] = [];
+      try {
+        const raw = JSON.parse(text) as unknown;
+        if (isRecord(raw)) {
+          if (Array.isArray(raw.regionIds)) regionHints = raw.regionIds.filter((x): x is string => typeof x === 'string');
+          if (!regionHints.length && typeof raw.regionId === 'string') regionHints = [raw.regionId];
+        }
+      } catch {
+        /* il parse vero segnala l'errore */
+      }
+      const targetRegions = regionHints.length
+        ? regionHints.map((id) => regions.find((r) => r.id === id)).filter((r): r is RegionInfo => !!r)
+        : selectedRegions;
+      if (regionHints.length && !targetRegions.length) throw new Error(`area «${regionHints[0]}» non disponibile`);
       const { parseScenario } = await import('../core/export');
-      const sc = parseScenario(text);
-      if (sc.regionId && regions.some((r) => r.id === sc.regionId)) setRegionId(sc.regionId);
+      const sc = parseScenario(
+        text,
+        targetRegions.length
+          ? { bbox: unionBbox(targetRegions), areaName: targetRegions.map((r) => r.nome).join(' + ') }
+          : undefined,
+      );
+      // la geocache salvata non viene sovrascritta in silenzio
+      const cache = loadGeocache();
+      let conflicts = 0;
+      for (const s of sc.stops) {
+        if (s.lat == null || s.lon == null) continue;
+        const old = cache[s.key];
+        if (old && (Math.abs(old[0] - s.lat) > 1e-6 || Math.abs(old[1] - s.lon) > 1e-6)) conflicts++;
+      }
+      if (conflicts > 0) {
+        const msg = `Lo scenario contiene ${conflicts} indirizzi con coordinate diverse dalla cache salvata. Sovrascrivere le correzioni in cache?`;
+        const ok = typeof window !== 'undefined' && typeof window.confirm === 'function' ? window.confirm(msg) : false;
+        if (!ok) {
+          setNotice('Caricamento scenario annullato: la cache indirizzi non è stata modificata.');
+          return;
+        }
+      }
+      if (sc.regionIds?.length) setRegionIds(sc.regionIds.filter((id) => regions.some((r) => r.id === id)));
+      else if (sc.regionId) setRegionIds([sc.regionId]);
       setSchool(sc.school);
       setVehicles(sc.vehicles);
-      setParams({ ...DEFAULT_PARAMS, ...sc.params });
-      setLocks(sc.locks || { andata: {}, ritorno: {} });
+      setParams(sc.params);
+      setLocks(sc.locks);
+      setFakeStops(sc.fakeStops || []);
+      setManualKids([]);
       const nextMap: Record<string, GeoState> = {};
       for (const s of sc.stops) {
         if (s.lat != null && s.lon != null) {
@@ -1103,23 +1443,56 @@ export default function App() {
       setDirResults({});
       setNotice('Scenario caricato: premi «Calcola percorsi».');
     } catch (e) {
-      setError(`Scenario non valido: ${(e as Error).message || e}`);
+      setError(
+        isChunkLoadError(e)
+          ? chunkLoadErrorMessage('caricamento scenario')
+          : `Scenario non valido: ${(e as Error).message || e}`,
+      );
     }
   }
 
-  // bozza tra i reload (solo tappe/conteggi, senza nomi)
-  useEffect(() => {
-    if (!addresses.length) return;
-    const stops: { id: string; label: string; lat: number; lon: number; seats: number; wc: number }[] = [];
-    for (const dir of ['andata', 'ritorno'] as Direction[]) {
-      const bs = buildStops(dir);
-      for (const s of bs.stops) {
-        stops.push({ id: s.id, label: s.label, lat: s.lat, lon: s.lon, seats: s.seats, wc: s.wc });
-      }
-    }
-    if (stops.length) saveDraft({ regionId, direction, stops, school, vehicles, params });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [addresses, coordsByKey, regionId, school, vehicles, params, direction]);
+  function clearAllLocal() {
+    clearAllLocalData();
+    const defaultRegion = regions[0]?.id || '';
+    setPresets({});
+    setPresetName('');
+    setWorkbook(null);
+    setSheetIdx(0);
+    setMapping({});
+    setChildren([]);
+    setManualKids([]);
+    setManualError('');
+    setFakeStops([]);
+    setGeoMap({});
+    setEditQueries({});
+    setEditOpen({});
+    setSchool(defaultSchool);
+    setVehicles(defaultVehicles);
+    setParams(DEFAULT_PARAMS);
+    setLocks({ andata: {}, ritorno: {} });
+    setDirResults({});
+    setDirection('andata');
+    setPrintPayload(null);
+    setMapImage(null);
+    setMapQuery('');
+    setMapSuggestions([]);
+    setMapSearchEmpty(false);
+    setSearchPoint(null);
+    setPickTarget(null);
+    setSelectedKey(null);
+    setImportError('');
+    setError('');
+    setStep('import');
+    setRegionIds(defaultRegion ? [defaultRegion] : []);
+    setNotice('Tutti i dati locali sono stati cancellati.');
+    lastConfigJsonRef.current = configSnapshot({
+      regionIds: defaultRegion ? [defaultRegion] : [],
+      vehicles: defaultVehicles,
+      school: defaultSchool,
+      params: DEFAULT_PARAMS,
+      mapping: {},
+    });
+  }
 
   // ---- stampa / export ----
   function buildPrint(): Scenario {
@@ -1154,14 +1527,22 @@ export default function App() {
   }
 
   async function doExportExcel() {
-    const { exportExcel } = await import('../core/export');
-    exportExcel({ scenario: buildPrint(), results: dirResults, regionName: region?.nome || '' });
-    setNotice('Excel scaricato.');
+    try {
+      const { exportExcel } = await import('../core/export');
+      exportExcel({
+        scenario: buildPrint(),
+        results: dirResults,
+        regionName: selectedRegions.map((r) => r.nome).join(' + '),
+      });
+      setNotice('Excel scaricato.');
+    } catch (e) {
+      setError(isChunkLoadError(e) ? chunkLoadErrorMessage('esportazione Excel') : `Esportazione non riuscita: ${(e as Error).message || e}`);
+    }
   }
 
   function addrLabel(key: string): string {
     const a = addresses.find((x) => x.key === key);
-    return a ? `${titleCase(a.via)} ${a.civico}, ${titleCase(a.comune)}` : key;
+    return a ? `${titleCase(a.via)} ${a.civico}${a.cap ? ` (${a.cap})` : ''}, ${titleCase(a.comune)}` : key;
   }
 
   const activeRes = dirResults[direction];
@@ -1200,6 +1581,7 @@ export default function App() {
       return null;
     }
     if (pickTarget.kind === 'school') return { lat: school.lat, lon: school.lon };
+    if (pickTarget.kind === 'fake') return null;
     const v = vehicles.find((x) => x.id === pickTarget.vehicleId);
     return v ? { lat: v.depot.lat, lon: v.depot.lon } : null;
   }, [pickTarget, geoMap, addresses, school, vehicles]);
@@ -1275,10 +1657,23 @@ export default function App() {
               </a>{' '}
               (40 bambini in CSV)
             </p>
+            <p className="small">
+              Modello vuoto da compilare:{' '}
+              <a href={dataUrl('data/modello-bambini.xlsx')} download>
+                modello-bambini.xlsx
+              </a>{' '}
+              (solo le colonne che servono, con due righe di esempio)
+            </p>
             <p className="small muted">
               Nessun upload: il file viene letto direttamente dal browser. I nomi dei bambini non vengono salvati
               in cache; la cache di geocoding contiene solo indirizzo normalizzato → coordinate.
             </p>
+            <div className="row" style={{ marginTop: 10 }}>
+              <button type="button" className="btn danger small" onClick={clearAllLocal}>
+                Cancella tutti i dati locali
+              </button>
+              <span className="small muted">Rimuove configurazione, preset e cache indirizzi da questo browser.</span>
+            </div>
           </section>
 
           {workbook && sheet && (
@@ -1427,29 +1822,31 @@ export default function App() {
       {step === 'geocode' && (
         <div>
           <section className="card">
-            <h2>2. Area dati e geocoding</h2>
+            <h2>2. Aree dati e geocoding</h2>
             <div className="row">
-              <div className="field">
-                <label htmlFor="region-select">Area (indice civici + mappa)</label>
-                <select
-                  id="region-select"
-                  value={regionId}
-                  onChange={(e) => {
-                    setRegionId(e.target.value);
-                    sessionRef.current?.terminate();
-                    sessionRef.current = null;
-                    pathCacheRef.current.clear();
-                    setGeoMap({});
-                    setDirResults({});
-                    setResultSignature('');
-                  }}
-                >
-                  {regions.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.nome} — {r.civici} civici, {Math.round(r.quotaVia * 100)}% con via ({r.build})
-                    </option>
-                  ))}
-                </select>
+              <div className="field" style={{ flex: 1, minWidth: 280 }}>
+                <span className="field-label">Aree dati (indice civici + mappa)</span>
+                <div className="region-checks" role="group" aria-label="Aree dati">
+                  {regions.map((r) => {
+                    const on = regionIds.includes(r.id);
+                    return (
+                      <label key={r.id} className="check region-check">
+                        <input
+                          type="checkbox"
+                          checked={on}
+                          disabled={on && regionIds.length === 1}
+                          onChange={() => toggleRegion(r.id)}
+                        />
+                        <span>
+                          {r.nome} — {r.civici} civici, {Math.round(r.quotaVia * 100)}% con via ({r.build})
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <span className="small muted">
+                  Puoi selezionare più aree: gli indirizzi si cercano in tutte e la mappa le mostra insieme.
+                </span>
               </div>
               <div className="field">
                 <span className={`badge ${resolvedCount === addresses.length ? 'ok' : 'warn'}`} role="status">
@@ -1472,13 +1869,116 @@ export default function App() {
           </section>
 
           <div className="geo-layout">
-            <section className="card">
+            <section className="card geo-list-card">
               <h3>Indirizzi da geocodificare</h3>
               {!addresses.length && <p className="muted">Importa prima un file con almeno un indirizzo.</p>}
+              <details className="manual-add">
+                <summary>＋ Aggiungi un indirizzo a mano</summary>
+                <form
+                  className="manual-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    addManualChild();
+                  }}
+                >
+                  <div className="row">
+                    <div className="field">
+                      <label htmlFor="manual-nome">Nome bambino (facoltativo)</label>
+                      <input
+                        id="manual-nome"
+                        value={manualForm.nome}
+                        onChange={(e) => setManualForm((f) => ({ ...f, nome: e.target.value }))}
+                        placeholder="Es. Mario Rossi"
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="manual-via">Via</label>
+                      <input
+                        id="manual-via"
+                        value={manualForm.via}
+                        onChange={(e) => setManualForm((f) => ({ ...f, via: e.target.value }))}
+                        placeholder="Es. Via Roma"
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="manual-civico">Civico</label>
+                      <input
+                        id="manual-civico"
+                        value={manualForm.civico}
+                        onChange={(e) => setManualForm((f) => ({ ...f, civico: e.target.value }))}
+                        placeholder="12"
+                      />
+                    </div>
+                  </div>
+                  <div className="row">
+                    <div className="field">
+                      <label htmlFor="manual-cap">CAP (facoltativo)</label>
+                      <input
+                        id="manual-cap"
+                        value={manualForm.cap}
+                        onChange={(e) => setManualForm((f) => ({ ...f, cap: e.target.value }))}
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="manual-comune">Comune</label>
+                      <input
+                        id="manual-comune"
+                        value={manualForm.comune}
+                        onChange={(e) => setManualForm((f) => ({ ...f, comune: e.target.value }))}
+                        placeholder="Es. Neviano degli Arduini"
+                      />
+                    </div>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={manualForm.usaAndata}
+                        onChange={(e) => setManualForm((f) => ({ ...f, usaAndata: e.target.checked }))}
+                      />{' '}
+                      Andata
+                    </label>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={manualForm.usaRitorno}
+                        onChange={(e) => setManualForm((f) => ({ ...f, usaRitorno: e.target.checked }))}
+                      />{' '}
+                      Ritorno
+                    </label>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={manualForm.wc}
+                        onChange={(e) => setManualForm((f) => ({ ...f, wc: e.target.checked }))}
+                      />{' '}
+                      Carrozzina
+                    </label>
+                  </div>
+                  {manualError && <p className="badge err" role="alert">{manualError}</p>}
+                  <button type="submit" className="btn secondary small">
+                    Aggiungi indirizzo
+                  </button>
+                </form>
+              </details>
+              {manualKids.length > 0 && (
+                <ul className="manual-list" aria-label="Indirizzi aggiunti a mano">
+                  {manualKids.map((k) => (
+                    <li key={k.id} className="small">
+                      <span>
+                        {k.nome}: {k.via} {k.civico}
+                        {k.comune ? `, ${k.comune}` : ''}
+                      </span>{' '}
+                      <button type="button" className="btn secondary small" onClick={() => removeManualChild(k.id)}>
+                        Rimuovi
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <ul className="addr-list">
                 {addresses.map((a) => {
                   const g = geoMap[a.key];
                   const resolved = g?.lat != null && g?.lon != null;
+                  const open = editOpen[a.key] ?? !resolved;
                   const badgeCls = resolved ? 'ok' : g?.status === 'dubbio' ? 'warn' : g ? 'err' : '';
                   const badgeText = !g
                     ? 'in coda'
@@ -1494,66 +1994,121 @@ export default function App() {
                   return (
                     <li key={a.key} className={`addr-item${selectedKey === a.key ? ' selected' : ''}`}>
                       <div className="addr-head">
-                        <button type="button" className="addr-title" onClick={() => setSelectedKey(a.key)}>
+                        <button
+                          type="button"
+                          className="addr-title"
+                          onClick={() => {
+                            setSelectedKey(a.key);
+                            setEditOpen((o) => ({ ...o, [a.key]: true }));
+                          }}
+                        >
                           {titleCase(a.via)} {a.civico}, {titleCase(a.comune)}
+                          {a.cap ? ` ${a.cap}` : ''}
                         </button>
                         <span className="small muted">
                           {a.andata > 0 && `${a.andata} andata `}
                           {a.ritorno > 0 && `${a.ritorno} ritorno`}
                         </span>
                         <span className={`badge ${badgeCls}`}>{badgeText}</span>
+                        <button
+                          type="button"
+                          className="btn secondary small"
+                          aria-expanded={open}
+                          onClick={() => setEditOpen((o) => ({ ...o, [a.key]: !open }))}
+                        >
+                          {open ? 'Chiudi' : 'Modifica'}
+                        </button>
                       </div>
-                      {g?.best && !['manuale'].includes(g.status) && (
+                      {g?.best && g.best.street && (
                         <div className="small">
                           match: {g.best.street} {g.best.num}, {g.best.city} · {g.best.lat.toFixed(5)},{' '}
                           {g.best.lon.toFixed(5)}
                         </div>
                       )}
-                      {!resolved && g && (
+                      {resolved && g?.status === 'manuale' && (
+                        <div className="small muted">
+                          posizione {g.lat!.toFixed(5)}, {g.lon!.toFixed(5)}
+                        </div>
+                      )}
+                      {open && (
                         <div className="addr-actions">
-                          {g.candidates.length > 0 && (
+                          {g && g.candidates.length > 0 && (
                             <div className="row" style={{ gap: 4 }}>
                               {g.candidates.slice(0, 4).map((c) => (
                                 <button
-                                  key={`${c.id}-${c.lat}`}
+                                  key={`${c.street}-${c.num}-${c.city}-${c.lat}`}
                                   type="button"
                                   className="btn secondary small"
+                                  title="Accetta questo risultato dell'indice come posizione dell'indirizzo"
                                   onClick={() => acceptCandidate(a.key, c)}
                                 >
-                                  Usa {c.street} {c.num}, {c.city} ({c.conf.toFixed(2)})
+                                  {c.street ? `Usa ${c.street} ${c.num}, ${c.city} (${c.conf.toFixed(2)})` : `Usa ${c.city} (centro) (${c.conf.toFixed(2)})`}
                                 </button>
                               ))}
                             </div>
                           )}
-                          <div className="row" style={{ gap: 4 }}>
-                            <label className="sr-only" htmlFor={`edit-${a.key}`}>
-                              Correggi indirizzo
+                          <div className="fix-block">
+                            <label className="small muted" htmlFor={`edit-${a.key}`}>
+                              1 · Correggi il testo e cerca nell’indice (via, civico, comune o CAP)
                             </label>
-                            <input
-                              id={`edit-${a.key}`}
-                              value={editQueries[a.key] ?? `${a.via} ${a.civico}`}
-                              onChange={(e) => setEditQueries((q) => ({ ...q, [a.key]: e.target.value }))}
-                              placeholder="Via e civico"
-                            />
-                            <button type="button" className="btn secondary small" onClick={() => searchEdited(a.key)}>
-                              Cerca
-                            </button>
-                            <button
-                              type="button"
-                              className="btn secondary small"
-                              onClick={() => {
-                                setSelectedKey(a.key);
-                                setPickTarget({ kind: 'address', key: a.key });
-                              }}
-                            >
-                              Segna sulla mappa
-                            </button>
+                            <div className="row" style={{ gap: 4 }}>
+                              <input
+                                id={`edit-${a.key}`}
+                                value={editQueries[a.key] ?? `${a.via} ${a.civico}${a.comune ? `, ${a.comune}` : ''}`}
+                                onChange={(e) => setEditQueries((q) => ({ ...q, [a.key]: e.target.value }))}
+                                placeholder="Via, civico e comune (es. Via Roma 12, 43036 Fidenza)"
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    searchEdited(a.key);
+                                  }
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="btn secondary small"
+                                title="Cerca questo testo nell'indice indirizzi e usa il miglior risultato"
+                                onClick={() => searchEdited(a.key)}
+                              >
+                                Cerca indirizzo
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      )}
-                      {resolved && !g?.status.startsWith('found') && g?.status !== 'confermato' && (
-                        <div className="small muted">
-                          posizione {g!.lat!.toFixed(5)}, {g!.lon!.toFixed(5)}
+                          <div className="fix-block">
+                            <span className="small muted">2 · Oppure scegli tu il punto sulla mappa</span>
+                            <div className="row" style={{ gap: 4 }}>
+                              <button
+                                type="button"
+                                className={
+                                  pickTarget?.kind === 'address' && pickTarget.key === a.key
+                                    ? 'btn small'
+                                    : 'btn secondary small'
+                                }
+                                aria-pressed={pickTarget?.kind === 'address' && pickTarget.key === a.key}
+                                title="Attiva il segnaposto: poi clicca sulla mappa (o trascinalo) nel punto giusto"
+                                onClick={() => startPick({ kind: 'address', key: a.key })}
+                              >
+                                {pickTarget?.kind === 'address' && pickTarget.key === a.key
+                                  ? 'Clicca sulla mappa…'
+                                  : 'Segna sulla mappa'}
+                              </button>
+                              {pickTarget?.kind === 'address' && pickTarget.key === a.key && (
+                                <button type="button" className="btn secondary small" onClick={() => setPickTarget(null)}>
+                                  Annulla
+                                </button>
+                              )}
+                              {g && (
+                                <button
+                                  type="button"
+                                  className="btn secondary small"
+                                  title="Torna al match automatico per questo indirizzo"
+                                  onClick={() => void resetAddress(a)}
+                                >
+                                  Ripristina
+                                </button>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       )}
                     </li>
@@ -1585,13 +2140,18 @@ export default function App() {
               </div>
             </section>
 
-            <section className="card map-card">
+            <section className="card map-card geo-map-card" ref={mapCardRef}>
               <h3>Mappa</h3>
               {mapSearchUI()}
               {pickTarget?.kind === 'address' && (
-                <p className="small badge warn">
-                  Clicca sulla mappa per posizionare «{addrLabel(pickTarget.key)}» (oppure trascina il segnaposto)
-                </p>
+                <div className="pick-banner">
+                  <p className="small badge warn">
+                    Clicca sulla mappa per posizionare «{addrLabel(pickTarget.key)}» (oppure trascina il segnaposto)
+                  </p>
+                  <button type="button" className="btn secondary small" onClick={() => setPickTarget(null)}>
+                    Annulla (Esc)
+                  </button>
+                </div>
               )}
               {pickTarget && (
                 <p className="small muted">
@@ -1603,9 +2163,11 @@ export default function App() {
               {region ? (
                 <Suspense fallback={<div className="map-view map-placeholder" aria-hidden="true">Caricamento mappa…</div>}><MapView
                   mapUrl={dataUrl(region.map)}
-                  bbox={region.bbox}
-                  minzoom={region.minzoom}
-                  maxzoom={region.maxzoom}
+                  mapUrls={mapUrls}
+                mapBounds={mapBounds}
+                  bbox={areaBbox}
+                  minzoom={minZoom}
+                  maxzoom={maxZoom}
                   pickMode={!!pickTarget}
                   pickPoint={pickPoint || mapCenterPick}
                   focusPoint={searchPoint}
@@ -1624,7 +2186,8 @@ export default function App() {
 
       {/* ---------- STEP 3: CONFIG ---------- */}
       {step === 'config' && (
-        <div>
+        <div className="geo-layout config-layout">
+          <div className="config-col">
           <section className="card">
             <h2>3. Scuola</h2>
             <div className="row">
@@ -1655,7 +2218,8 @@ export default function App() {
               <button
                 type="button"
                 className="btn secondary small"
-                onClick={() => setPickTarget({ kind: 'school' })}
+                title="Attiva il segnaposto: poi clicca sulla mappa nel punto della scuola"
+                onClick={() => startPick({ kind: 'school' })}
               >
                 Scegli sulla mappa
               </button>
@@ -1757,7 +2321,8 @@ export default function App() {
                   <button
                     type="button"
                     className="btn secondary small"
-                    onClick={() => setPickTarget({ kind: 'depot', vehicleId: v.id })}
+                    title="Attiva il segnaposto: poi clicca sulla mappa nel punto della rimessa"
+                    onClick={() => startPick({ kind: 'depot', vehicleId: v.id })}
                   >
                     Rimessa sulla mappa
                   </button>
@@ -1818,7 +2383,79 @@ export default function App() {
           </section>
 
           <section className="card">
-            <h2>Orari, vincoli e obiettivo</h2>
+            <h2>Tappe finte (facoltative)</h2>
+            <p className="small muted">
+              Una tappa finta non ha bambini: serve a far passare lo scuolabus da un punto preciso (es. una strada
+              larga invece di una scorciatoia stretta). Viene visitata in andata e in ritorno.
+            </p>
+            {fakeStops.length > 0 && (
+              <ul className="fake-list">
+                {fakeStops.map((f) => (
+                  <li key={f.id} className="row">
+                    <label className="sr-only" htmlFor={`fake-label-${f.id}`}>
+                      Etichetta tappa tecnica
+                    </label>
+                    <input
+                      id={`fake-label-${f.id}`}
+                      value={f.label}
+                      onChange={(e) =>
+                        setFakeStops((list) => list.map((x) => (x.id === f.id ? { ...x, label: e.target.value } : x)))
+                      }
+                    />
+                    <span className="small muted">
+                      {f.lat.toFixed(5)}, {f.lon.toFixed(5)}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn danger small"
+                      onClick={() => setFakeStops((list) => list.filter((x) => x.id !== f.id))}
+                    >
+                      Rimuovi
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <button
+              type="button"
+              className="btn secondary small"
+              title="Attiva il segnaposto: poi clicca sulla mappa nel punto da far percorrere"
+              onClick={() => startPick({ kind: 'fake' })}
+            >
+              ＋ Aggiungi tappa finta sulla mappa
+            </button>
+            {pickTarget?.kind === 'fake' && (
+              <p className="small badge warn">Clicca sulla mappa nel punto dove far passare l’autobus</p>
+            )}
+          </section>
+
+          <section className="card">
+            <h2>
+              Orari, vincoli e obiettivo{' '}
+              <InfoTip id="params-tip" label="Spiegazione dei campi orari, vincoli e obiettivo">
+                <strong>Cosa significano i campi</strong>
+                <dl className="tip-list">
+                  <dt>Ingresso a scuola (andata)</dt>
+                  <dd>ora entro cui l’autobus deve arrivare a scuola; determina la partenza dalla rimessa.</dd>
+                  <dt>Prima salita consentita</dt>
+                  <dd>nessun bambino può essere preso prima di quest’ora (vuoto = nessun limite).</dd>
+                  <dt>Partenza rimessa da / entro</dt>
+                  <dd>finestra in cui l’autobus può uscire dalla rimessa.</dd>
+                  <dt>Uscita da scuola (ritorno)</dt>
+                  <dd>ora di partenza da scuola per il giro di ritorno.</dd>
+                  <dt>Sosta per tappa / per bambino</dt>
+                  <dd>secondi persi a ogni fermata: base fissa più un piccolo tempo per ogni bambino che sale o scende.</dd>
+                  <dt>Coefficiente tempi</dt>
+                  <dd>maggiora i tempi di percorrenza (1,15 = +15%) per tenere conto del traffico reale.</dd>
+                  <dt>Max tempo a bordo</dt>
+                  <dd>minuti massimi di viaggio per un bambino; oltre, la tappa è tra i non serviti per «tempo a bordo» (vuoto = senza limite).</dd>
+                  <dt>Obiettivo</dt>
+                  <dd>a parità di veicoli usati, minimizza i km oppure il tempo di servizio.</dd>
+                  <dt>Ritorno in rimessa</dt>
+                  <dd>a fine giro di ritorno l’autobus torna in rimessa invece di fermarsi all’ultima tappa.</dd>
+                </dl>
+              </InfoTip>
+            </h2>
             <div className="params-grid">
               <div className="field">
                 <label htmlFor="p-arriveby">Ingresso a scuola (andata)</label>
@@ -1956,46 +2593,64 @@ export default function App() {
               </span>
             </div>
           </section>
+          </div>
 
-          {region && (
-            <section className="card map-card">
-              <h3>Mappa (scuola e rimesse)</h3>
-              {mapSearchUI()}
-              {pickTarget && (
-                <p className="small badge warn">
-                  Clicca sulla mappa (o trascina il segnaposto) per:{' '}
-                  {pickTarget.kind === 'school' ? 'la scuola' : pickTarget.kind === 'depot' ? 'la rimessa' : 'l’indirizzo'}
-                </p>
-              )}
-              {pickTarget && pickPoint && (
-                <p className="small muted">Segnaposto: {pickPoint.lat.toFixed(5)}, {pickPoint.lon.toFixed(5)}</p>
-              )}
-              <Suspense fallback={<div className="map-view map-placeholder" aria-hidden="true">Caricamento mappa…</div>}><MapView
-                mapUrl={dataUrl(region.map)}
-                bbox={region.bbox}
-                minzoom={region.minzoom}
-                maxzoom={region.maxzoom}
-                pickMode={!!pickTarget}
-                pickPoint={pickPoint}
-                focusPoint={searchPoint}
-                onPick={onMapPick}
-                markers={[
-                  { lon: school.lon, lat: school.lat, label: '🏫', color: '#14532d', kind: 'school', title: school.name },
-                  ...vehicles.map((v) => ({
-                    lon: v.depot.lon,
-                    lat: v.depot.lat,
-                    label: 'P',
-                    color: '#334155',
-                    kind: 'depot' as const,
-                    title: v.depot.label || v.name,
-                  })),
-                ]}
-                onReady={(m) => (mapRef.current = m)}
-                height={320}
-                ariaLabel="Mappa per scegliere scuola e rimesse"
-              /></Suspense>
-            </section>
-          )}
+          <section className="card map-card geo-map-card" ref={mapCardRef}>
+            <h3>Mappa (scuola e rimesse)</h3>
+            {region ? (
+              <>
+                {mapSearchUI()}
+                {pickTarget && (
+                  <p className="small badge warn">
+                    {pickTarget.kind === 'fake'
+                      ? 'Clicca sulla mappa per aggiungere una tappa finta'
+                      : `Clicca sulla mappa (o trascina il segnaposto) per: ${
+                          pickTarget.kind === 'school' ? 'la scuola' : pickTarget.kind === 'depot' ? 'la rimessa' : 'l’indirizzo'
+                        }`}
+                  </p>
+                )}
+                {pickTarget && pickPoint && (
+                  <p className="small muted">Segnaposto: {pickPoint.lat.toFixed(5)}, {pickPoint.lon.toFixed(5)}</p>
+                )}
+                <Suspense fallback={<div className="map-view map-placeholder" aria-hidden="true">Caricamento mappa…</div>}><MapView
+                  mapUrl={dataUrl(region.map)}
+                  mapUrls={mapUrls}
+                  mapBounds={mapBounds}
+                  bbox={areaBbox}
+                  minzoom={minZoom}
+                  maxzoom={maxZoom}
+                  pickMode={!!pickTarget}
+                  pickPoint={pickPoint}
+                  focusPoint={searchPoint}
+                  onPick={onMapPick}
+                  markers={[
+                    { lon: school.lon, lat: school.lat, label: '🏫', color: '#14532d', kind: 'school', title: school.name },
+                    ...vehicles.map((v) => ({
+                      lon: v.depot.lon,
+                      lat: v.depot.lat,
+                      label: 'P',
+                      color: '#334155',
+                      kind: 'depot' as const,
+                      title: v.depot.label || v.name,
+                    })),
+                    ...fakeStops.map((f) => ({
+                      lon: f.lon,
+                      lat: f.lat,
+                      label: 'T',
+                      color: '#64748b',
+                      kind: 'stop' as const,
+                      title: f.label,
+                    })),
+                  ]}
+                  onReady={(m) => (mapRef.current = m)}
+                  height={420}
+                  ariaLabel="Mappa per scegliere scuola e rimesse"
+                /></Suspense>
+              </>
+            ) : (
+              <p className="muted">Caricamento aree…</p>
+            )}
+          </section>
         </div>
       )}
 
@@ -2222,9 +2877,11 @@ export default function App() {
                   <h3>Mappa — {direction}</h3>
                   <Suspense fallback={<div className="map-view map-placeholder" aria-hidden="true">Caricamento mappa…</div>}><MapView
                     mapUrl={dataUrl(region.map)}
-                    bbox={region.bbox}
-                    minzoom={region.minzoom}
-                    maxzoom={region.maxzoom}
+                    mapUrls={mapUrls}
+                mapBounds={mapBounds}
+                    bbox={areaBbox}
+                    minzoom={minZoom}
+                    maxzoom={maxZoom}
                     features={features}
                     markers={markers}
                     fitToContent
