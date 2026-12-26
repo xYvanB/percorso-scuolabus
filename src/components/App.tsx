@@ -1397,6 +1397,7 @@ export default function App() {
       let encrypted = false;
       if (pwd) {
         const { encryptScenarioText } = await import('../core/crypto');
+        // già trimmata qui: normalizeScenarioPassword() fa lo stesso trim in apertura
         out = await encryptScenarioText(out, pwd);
         encrypted = true;
       }
@@ -1542,8 +1543,9 @@ export default function App() {
     if (!pendingEncrypted) return;
     setError('');
     try {
-      const { decryptScenarioText } = await import('../core/crypto');
-      const plain = await decryptScenarioText(pendingEncrypted.text, scenarioPassword);
+      const { decryptScenarioText, normalizeScenarioPassword } = await import('../core/crypto');
+      // stessa normalizzazione del salvataggio: gli spazi iniziali/finali non contano
+      const plain = await decryptScenarioText(pendingEncrypted.text, normalizeScenarioPassword(scenarioPassword));
       setPendingEncrypted(null);
       setScenarioPassword('');
       await applyScenarioText(plain);

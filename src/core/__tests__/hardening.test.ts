@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { readWorkbook, MAX_SHEET_ROWS, MAX_FILE_BYTES } from '../workbook';
 import { presetHeaders } from '../importer';
 import { parseScenario } from '../export';
-import { encryptScenarioText, decryptScenarioText, scenarioTextIsEncrypted } from '../crypto';
+import { encryptScenarioText, decryptScenarioText, scenarioTextIsEncrypted, normalizeScenarioPassword } from '../crypto';
 import { initials, kidsText, wcKidsText } from '../names';
 import { dataUrl } from '../regions';
 import { MAX_KIDS, MAX_STOPS, MAX_VEHICLES, MAX_STRING } from '../validate';
@@ -142,6 +142,16 @@ describe('scenario cifrato (punto 20)', () => {
     expect(scenarioTextIsEncrypted(plain)).toBe(false);
     await expect(decryptScenarioText(enc, 'passera-2026')).resolves.toBe(plain);
     await expect(decryptScenarioText(enc, 'sbagliata')).rejects.toThrow(/password sbagliata/);
+  });
+
+  it('gli spazi iniziali/finali della password non contano né in salvataggio né in apertura', async () => {
+    const plain = JSON.stringify({ versione: 1, kids: [] });
+    expect(normalizeScenarioPassword('  ciao  ')).toBe('ciao');
+    // salvata con lo spazio in coda, riaperta con quello in testa (e viceversa)
+    const enc = await encryptScenarioText(plain, normalizeScenarioPassword('ciao '));
+    await expect(decryptScenarioText(enc, normalizeScenarioPassword(' ciao'))).resolves.toBe(plain);
+    await expect(decryptScenarioText(enc, normalizeScenarioPassword('ciao\t'))).resolves.toBe(plain);
+    await expect(decryptScenarioText(enc, normalizeScenarioPassword('ciao!'))).rejects.toThrow(/password sbagliata/);
   });
 });
 

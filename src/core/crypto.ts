@@ -49,6 +49,15 @@ async function deriveKey(password: string, salt: Uint8Array, iterations: number)
   );
 }
 
+/**
+ * Password «come la intende l'utente»: gli spazi iniziali/finali non contano.
+ * Va usata sia in cifratura sia in decifratura, altrimenti la stessa password
+ * scritta con uno spazio di troppo non apre il file.
+ */
+export function normalizeScenarioPassword(password: string): string {
+  return password.trim();
+}
+
 export async function encryptScenarioText(plain: string, password: string): Promise<string> {
   if (!password) throw new Error('password vuota');
   const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));

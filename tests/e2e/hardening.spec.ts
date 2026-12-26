@@ -147,7 +147,8 @@ test('scenari: salvataggio con password e riapertura; nomi ridotti su stampa ed 
   const csv = fs.readFileSync('public/data/bambini-40.csv', 'utf8').split('\n').slice(1).filter(Boolean);
   const firstName = csv[0].split(';')[0];
   await page.locator('.scenario-password summary').click();
-  await page.fill('#scenario-password', 'passera-2026');
+  // password con spazi in coda: al salvataggio si tolgono, all'apertura devono valere lo stesso
+  await page.fill('#scenario-password', '  passera-2026  ');
   const dl = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Salva scenario JSON' }).click();
   const d = await dl;
@@ -166,7 +167,8 @@ test('scenari: salvataggio con password e riapertura; nomi ridotti su stampa ed 
   await page.fill('#scenario-open-password', 'sbagliata');
   await page.getByRole('button', { name: 'Apri scenario' }).click();
   await expect(page.getByText(/password sbagliata/)).toBeVisible();
-  await page.fill('#scenario-open-password', 'passera-2026');
+  // la stessa password, con uno spazio in testa (o in coda), apre il file
+  await page.fill('#scenario-open-password', ' passera-2026 ');
   await page.getByRole('button', { name: 'Apri scenario' }).click();
   await expect(page.getByText('Scenario caricato')).toBeVisible();
   await page.getByRole('button', { name: '2 · Indirizzi' }).click();
