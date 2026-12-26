@@ -582,3 +582,19 @@ testo ufficiale in italiano, familiare alla PA).
 - **Test**: `repo.test.ts` cresce a 22 file attesi (soglia >400 B, i testi ISC sono ~730 B), controllo dei
   `license` in `node_modules` per i 17 pacchetti, controllo della stringa ODbL in stampa ed Excel.
 - **Verifica**: `tsc` pulito · vitest **95/95** · build 13 pagine · `dist/licenses` 30 file.
+
+## 2026-12-26 — audit #2: ESA WorldCover, link al sorgente, codice di condotta
+
+- **ESA WorldCover (CC BY 4.0)**: i `.pmtiles` contengono `landcover` (z0–7) + `earth`/`water` da Natural Earth
+  (pubblico dominio) e osmdata.osm.de (ODbL). Aggiunto `public/licenses/CC-BY-4.0.txt`; attribuzione in `NOTICE`,
+  `/licenze/`, `/dati/<id>/`, piede di sito (Base.astro), crediti della mappa (link in `basemapStyle.ts` e sotto
+  la mappa in App.tsx), docs, README, `data-build/README.md` e **note della release `data`** (aggiornate con
+  `gh release edit`).
+- **Sorgente (EUPL art. 5)**: link `github.com/xYvanB/percorso-scuolabus` nel piè di pagina (tutte le pagine) e in
+  `/licenze/` (con la frase «un Comune che pubblica il sito così com'è deve tenerlo»), anche in `NOTICE`.
+  `repo.test.ts`: domini ammessi estesi a github.com/esa-worldcover.org/protomaps.com + test che il link e la
+  stringa WorldCover ci siano.
+- **`CODE_OF_CONDUCT.md`** breve e originale (EUPL, niente Contributor Covenant da attribuire), link in
+  `CONTRIBUTING.md` e README.
+- **Cronologia MIT**: nota in README — i commit fino al 22/12 erano MIT, EUPL dal 26/12; nessun rewrite.
+- **Verifica**: `tsc` pulito · vitest **96/96** · Playwright **18/18** · build 13 pagine.
