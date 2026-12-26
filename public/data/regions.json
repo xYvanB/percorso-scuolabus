@@ -13,9 +13,26 @@
       "map": "data/map-neviano.pmtiles",
       "minzoom": 0,
       "maxzoom": 15,
-      "build": "2026-12-22",
+      "build": "2026-12-25",
       "civici": 4185,
       "quotaVia": 0.8079
+    },
+    {
+      "id": "traversetolo",
+      "nome": "Traversetolo",
+      "bbox": [
+        10.325,
+        44.585,
+        10.455,
+        44.7
+      ],
+      "addr": "data/addr-traversetolo.sqlite.gz",
+      "map": "data/map-traversetolo.pmtiles",
+      "minzoom": 0,
+      "maxzoom": 15,
+      "build": "2026-12-25",
+      "civici": 12127,
+      "quotaVia": 0.8623
     }
   ]
 }

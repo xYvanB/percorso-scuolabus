@@ -13,13 +13,15 @@ if (fs.existsSync(out)) fs.unlinkSync(out);
 
 const db = new Database(out);
 db.exec(`
-CREATE TABLE addr (id INTEGER PRIMARY KEY, street_norm TEXT NOT NULL, num TEXT NOT NULL, cap TEXT NOT NULL, city TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL);
+CREATE TABLE addr (id INTEGER PRIMARY KEY, street_norm TEXT NOT NULL, num TEXT NOT NULL, cap TEXT NOT NULL, city TEXT NOT NULL, comune TEXT NOT NULL DEFAULT '', lat REAL NOT NULL, lon REAL NOT NULL);
+CREATE TABLE places (id INTEGER PRIMARY KEY, name TEXT NOT NULL, name_norm TEXT NOT NULL, kind TEXT NOT NULL, comune TEXT NOT NULL DEFAULT '', is_comune INTEGER NOT NULL DEFAULT 0, lat REAL NOT NULL, lon REAL NOT NULL);
+CREATE INDEX idx_places_norm ON places(name_norm);
 CREATE VIRTUAL TABLE addr_fts USING fts5(street_norm, content='addr', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
 CREATE TRIGGER addr_ai AFTER INSERT ON addr BEGIN INSERT INTO addr_fts(rowid, street_norm) VALUES (new.id, new.street_norm); END;
 CREATE TRIGGER addr_ad AFTER DELETE ON addr BEGIN INSERT INTO addr_fts(addr_fts, rowid, street_norm) VALUES ('delete', old.id, old.street_norm); END;
 `);
 const rows = [];
-const add = (street, num, city, lat, lon, cap = '00000') => rows.push({ street: norm(street), num: normNum(num), cap, city, lat, lon });
+const add = (street, num, city, lat, lon, cap = '00000') => rows.push({ street: norm(street), num: normNum(num), cap, city, comune: city, lat, lon });
 
 // comune finto "Borgo Prova"
 let lat = 45.5;
@@ -47,8 +49,16 @@ add('Località Belvedere', '4', 'Borgo Prova', 45.540, 7.940, '00011');
 add('', '7', 'Borgo Prova', 45.550, 7.950, '00011');
 add('', '7', 'Borgo Prova', 45.551, 7.951, '00011');
 
-const ins = db.prepare('INSERT INTO addr (street_norm, num, cap, city, lat, lon) VALUES (?, ?, ?, ?, ?, ?)');
-db.transaction((list) => { for (const r of list) ins.run(r.street, r.num, r.cap, r.city, r.lat, r.lon); })(rows);
+const ins = db.prepare('INSERT INTO addr (street_norm, num, cap, city, comune, lat, lon) VALUES (?, ?, ?, ?, ?, ?, ?)');
+db.transaction((list) => { for (const r of list) ins.run(r.street, r.num, r.cap, r.city, r.comune, r.lat, r.lon); })(rows);
+const places = [
+  ['Borgo Prova', 'borgo prova', 'village', 'Borgo Prova', 1, 45.512, 7.912],
+  ['Valle Finta', 'valle finta', 'village', 'Valle Finta', 1, 45.605, 8.105],
+  ['Frazione San Giovanni', 'frazione san giovanni', 'hamlet', 'Borgo Prova', 0, 45.53, 7.93],
+  ['Località Belvedere', 'localita belvedere', 'locality', 'Borgo Prova', 0, 45.54, 7.94],
+];
+const insPlace = db.prepare('INSERT INTO places (name, name_norm, kind, comune, is_comune, lat, lon) VALUES (?, ?, ?, ?, ?, ?, ?)');
+for (const pl of places) insPlace.run(...pl);
 db.exec('ANALYZE; VACUUM;');
 db.close();
 const size = fs.statSync(out).size;

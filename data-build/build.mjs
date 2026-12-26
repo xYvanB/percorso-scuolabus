@@ -127,13 +127,16 @@ for (let x = x0; x <= x1; x++) {
     }
   }
 }
-// places: i nomi dei comuni compaiono ai zoom bassi (z10-14) come kind=locality + kind_detail=city/town/village
+// places: i nomi dei comuni compaiono ai zoom bassi (z10-14) come kind=locality + kind_detail=city/town/village.
+// I centri abitati vengono cercati anche OLTRE il bbox (margine ~6 km): i civici sul bordo est (es. Ciano
+// d'Enza, appena fuori bbox) devono trovare il proprio centro, non il primo rimasto dentro il bbox.
+const PLACE_PAD = 0.06; // ~6 km
+const placeBbox = [bbox[0] - PLACE_PAD, bbox[1] - PLACE_PAD, bbox[2] + PLACE_PAD, bbox[3] + PLACE_PAD];
 for (let z = Math.max(header.minZoom, 10); z <= Z; z++) {
-  const px0 = lon2x(bbox[0], z), px1 = lon2x(bbox[2], z);
-  const py0 = lat2y(bbox[3], z), py1 = lat2y(bbox[1], z);
+  const px0 = lon2x(placeBbox[0], z), px1 = lon2x(placeBbox[2], z);
+  const py0 = lat2y(placeBbox[3], z), py1 = lat2y(placeBbox[1], z);
   for (let x = px0; x <= px1; x++) {
     for (let y = py0; y <= py1; y++) {
-      if (z === Z && x >= x0 && x <= x1 && y >= y0 && y <= y1) { /* già letti sopra? no: li rileggiamo solo per places, cache pmtiles */ }
       const tile = await p.getZxy(z, x, y);
       if (!tile) continue;
       const vt = new VectorTile(new PbfReader(tile.data));
@@ -149,7 +152,7 @@ for (let z = Math.max(header.minZoom, 10); z <= Z; z++) {
         const geom = f.loadGeometry();
         if (!geom.length || !geom[0].length) continue;
         const [lon, lat] = tilePoint(z, x, y, geom[0][0].x, geom[0][0].y, pLayer.extent || 4096);
-        if (lon < bbox[0] || lon > bbox[2] || lat < bbox[1] || lat > bbox[3]) continue;
+        if (lon < placeBbox[0] || lon > placeBbox[2] || lat < placeBbox[1] || lat > placeBbox[3]) continue;
         const key = `${name}|${Math.round(lon * 100)}|${Math.round(lat * 100)}`;
         if (placeSeen.has(key)) continue;
         placeSeen.add(key);
@@ -216,56 +219,199 @@ function nearestStreet(lon, lat, maxM = 40) {
 
 // ---- comuni più vicini (places) ----
 // Preferenza ai centri abitati (city/town/village), poi locality/hamlet/neighbourhood.
-const PLACE_PRIORITY = { city: 6, town: 5, village: 4 };
-const PLACE_WEIGHT = { city: 1, town: 1.2, village: 2 };
+const PLACE_PRIORITY = { city: 7, town: 6, village: 5, hamlet: 4, neighbourhood: 3, locality: 2 };
+const PLACE_WEIGHT = { city: 1, town: 1.2, village: 2, hamlet: 2, locality: 2, neighbourhood: 2.5 };
+// ---- confini comunali (opzionali): Overpass admin_level=8 con out geom ----
+// Assegna a ogni civico il comune reale (point-in-polygon) e poi, DENTRO quel comune, il centro
+// abitato più vicino. Senza confini resta l'euristica "centro più vicino" su tutti i places.
+const boundariesPath = args.boundaries === undefined ? path.join(ROOT, '.tools', 'comuni.json') : args.boundaries ? path.resolve(ROOT, String(args.boundaries)) : '';
+let comuni = [];
+
+function stitchRings(ways) {
+  // unisce i way (catene di [lon,lat]) in anelli chiusi, invertendoli se serve
+  const left = ways.map((g) => g.slice());
+  const rings = [];
+  const key = (pt) => `${pt[0].toFixed(7)}|${pt[1].toFixed(7)}`;
+  while (left.length) {
+    let ring = left.shift();
+    let guard = 0;
+    while (key(ring[ring.length - 1]) !== key(ring[0]) && guard++ < 500) {
+      const endKey = key(ring[ring.length - 1]);
+      let found = -1;
+      for (let i = 0; i < left.length; i++) {
+        const w = left[i];
+        if (key(w[0]) === endKey) { found = i; ring = ring.concat(w.slice(1)); break; }
+        if (key(w[w.length - 1]) === endKey) { found = i; ring = ring.concat(w.slice(0, -1).reverse()); break; }
+      }
+      if (found < 0) break; // catena aperta: resta un anello aperto, va bene per il ray casting
+      left.splice(found, 1);
+    }
+    if (ring.length > 2) rings.push(ring);
+  }
+  return rings;
+}
+
+function ringBbox(ring) {
+  let minLon = Infinity, minLat = Infinity, maxLon = -Infinity, maxLat = -Infinity;
+  for (const [lon, lat] of ring) {
+    if (lon < minLon) minLon = lon;
+    if (lon > maxLon) maxLon = lon;
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+  }
+  return [minLon, minLat, maxLon, maxLat];
+}
+
+function pointInRings(rings, lon, lat) {
+  let inside = false;
+  for (const ring of rings) {
+    if (lon < ring.bbox[0] || lon > ring.bbox[2] || lat < ring.bbox[1] || lat > ring.bbox[3]) continue;
+    const pts = ring.pts;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i][0], yi = pts[i][1];
+      const xj = pts[j][0], yj = pts[j][1];
+      if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+  }
+  return inside;
+}
+
+if (boundariesPath && fs.existsSync(boundariesPath)) {
+  const raw = JSON.parse(fs.readFileSync(boundariesPath, 'utf8'));
+  for (const el of raw.elements || []) {
+    const name = el.tags?.name;
+    if (!name || !Array.isArray(el.members)) continue;
+    const ways = el.members
+      .filter((m) => m.geometry && m.geometry.length > 1)
+      .map((m) => m.geometry.map((p) => [p.lon, p.lat]));
+    const rings = stitchRings(ways).map((pts) => ({ pts, bbox: ringBbox(pts) }));
+    if (!rings.length) continue;
+    const [minLon, minLat, maxLon, maxLat] = el.bounds
+      ? [el.bounds.minlon, el.bounds.minlat, el.bounds.maxlon, el.bounds.maxlat]
+      : ringBbox(rings.flatMap((r) => r.pts));
+    comuni.push({ name, rings, bbox: [minLon, minLat, maxLon, maxLat] });
+  }
+  console.log(`confini comunali: ${comuni.length} comuni da ${path.basename(boundariesPath)}`);
+} else if (boundariesPath) {
+  console.log(`confini comunali non trovati (${path.basename(boundariesPath)}): uso il centro abitato più vicino`);
+}
+
+function comuneOf(lon, lat) {
+  for (const c of comuni) {
+    if (lon < c.bbox[0] || lon > c.bbox[2] || lat < c.bbox[1] || lat > c.bbox[3]) continue;
+    if (pointInRings(c.rings, lon, lat)) return c;
+  }
+  return null;
+}
+
 const placeByName = new Map();
 for (const pl of places) {
   const pr = PLACE_PRIORITY[pl.kind] ?? -1;
   if (pr < 0) continue;
   const merged = { weight: PLACE_WEIGHT[pl.kind] ?? 4 };
-  const prev = placeByName.get(pl.name);
-  if (!prev || pr > prev.pr) placeByName.set(pl.name, { ...pl, pr, ...merged });
+  // stesso nome ma in un altro posto (es. due frazioni omonime) resta un centro distinto
+  const key = `${pl.name}|${Math.round(pl.lon * 20)}|${Math.round(pl.lat * 20)}`;
+  const prev = placeByName.get(key);
+  if (!prev || pr > prev.pr) placeByName.set(key, { ...pl, pr, ...merged });
 }
 const placeList = [...placeByName.values()];
-const placeGrid = new Map();
-const PCELL = 2000; // metri, griglia grossolana per il comune più vicino
-const PCELL_LAT = PCELL / MET_LAT;
-const PCELL_LON = PCELL / MET_LON;
-for (let i = 0; i < placeList.length; i++) {
-  const pl = placeList[i];
-  const cx = Math.floor((pl.lon - bbox[0]) / PCELL_LON), cy = Math.floor((pl.lat - bbox[1]) / PCELL_LAT);
-  const k = cellKey(cx, cy);
-  let arr = placeGrid.get(k);
-  if (!arr) placeGrid.set(k, (arr = []));
-  arr.push(i);
+// assegna ogni place al proprio comune (se i confini ci sono) per non pescare centri di comuni vicini
+if (comuni.length) {
+  for (const pl of placeList) {
+    const c = comuneOf(pl.lon, pl.lat);
+    if (c) pl.comune = c.name;
+  }
+}
+
+function nearestPlace(lon, lat, list) {
+  let best = null;
+  let bestScore = Infinity;
+  for (const pl of list) {
+    const d = Math.hypot((pl.lon - lon) * MET_LON, (pl.lat - lat) * MET_LAT);
+    // i centri più importanti contano meno distanza: penalizza frazioni e località
+    const score = d * (pl.weight || 3);
+    if (score < bestScore) {
+      bestScore = score;
+      best = pl;
+    }
+  }
+  return best;
 }
 
 function nearestCity(lon, lat) {
-  const cx = Math.floor((lon - bbox[0]) / PCELL_LON), cy = Math.floor((lat - bbox[1]) / PCELL_LAT);
-  let best = null;
-  let bestScore = Infinity;
-  for (let r = 0; r <= 10; r++) {
-    for (let dx = -r; dx <= r; dx++) {
-      for (let dy = -r; dy <= r; dy++) {
-        if (r > 0 && Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-        const arr = placeGrid.get(cellKey(cx + dx, cy + dy));
-        if (!arr) continue;
-        for (const i of arr) {
-          const pl = placeList[i];
-          const d = Math.hypot((pl.lon - lon) * MET_LON, (pl.lat - lat) * MET_LAT);
-          // i centri più importanti contano meno distanza: penalizza frazioni e località
-          const score = d * (pl.weight || 3);
-          if (score < bestScore) {
-            bestScore = score;
-            best = pl;
-          }
-        }
-      }
-    }
-    if (best && r >= 1) break;
+  const comune = comuni.length ? comuneOf(lon, lat) : null;
+  if (comune) {
+    const same = placeList.filter((pl) => pl.comune === comune.name);
+    const best = nearestPlace(lon, lat, same.length ? same : placeList);
+    if (best) return best.name;
   }
+  const best = nearestPlace(lon, lat, placeList);
   return best ? best.name : '';
 }
+
+// ---- tabella places: nomi di comuni/frazioni/località con coordinate ----
+// Serve al geocoder per risolvere il "comune" scritto dall'utente (spesso una frazione, es. Bazzano)
+// in un punto geografico e giudicare i candidati per vicinanza invece che per uguaglianza di stringa.
+function ringCentroid(pts) {
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [x1, y1] = pts[j], [x2, y2] = pts[i];
+    const f = x1 * y2 - x2 * y1;
+    a += f; cx += (x1 + x2) * f; cy += (y1 + y2) * f;
+  }
+  if (Math.abs(a) < 1e-12) {
+    const n = pts.length || 1;
+    return [pts.reduce((s, q) => s + q[0], 0) / n, pts.reduce((s, q) => s + q[1], 0) / n];
+  }
+  return [cx / (3 * a), cy / (3 * a)];
+}
+const placeRows = new Map(); // norm|lat|lon -> row
+for (const pl of places) {
+  const nm = norm(pl.name);
+  if (!nm) continue;
+  const c = comuni.length ? comuneOf(pl.lon, pl.lat) : null;
+  const k = `${nm}|${pl.lon.toFixed(4)}|${pl.lat.toFixed(4)}`;
+  if (!placeRows.has(k)) {
+    placeRows.set(k, {
+      name: pl.name,
+      name_norm: nm,
+      kind: pl.kind,
+      comune: c ? c.name : '',
+      lat: +pl.lat.toFixed(6),
+      lon: +pl.lon.toFixed(6),
+      is_comune: c && norm(c.name) === nm ? 1 : 0,
+    });
+  }
+}
+for (const c of comuni) {
+  const nm = norm(c.name);
+  const has = [...placeRows.values()].some((r) => r.name_norm === nm && (!r.comune || r.comune === c.name));
+  if (has) {
+    for (const r of placeRows.values()) if (r.name_norm === nm && (r.comune === c.name || !r.comune)) r.is_comune = 1;
+    continue;
+  }
+  // comune senza un place omonimo nelle tile: punto interno al confine (centroide dell'anello più grande)
+  let bestRing = null, bestArea = -1;
+  for (const ring of c.rings) {
+    let area = 0;
+    for (let i = 0, j = ring.pts.length - 1; i < ring.pts.length; j = i++) {
+      area += ring.pts[j][0] * ring.pts[i][1] - ring.pts[i][0] * ring.pts[j][1];
+    }
+    if (Math.abs(area) > bestArea) { bestArea = Math.abs(area); bestRing = ring.pts; }
+  }
+  if (!bestRing) continue;
+  const [lon, lat] = ringCentroid(bestRing);
+  placeRows.set(`${nm}|c|${c.name}`, {
+    name: c.name,
+    name_norm: nm,
+    kind: 'comune',
+    comune: c.name,
+    lat: +lat.toFixed(6),
+    lon: +lon.toFixed(6),
+    is_comune: 1,
+  });
+}
+const placeTable = [...placeRows.values()];
 
 // ---- assembla righe ----
 const rows = [];
@@ -276,17 +422,18 @@ for (const a of addresses) {
   const num = normNum(a.hn);
   if (!num) continue;
   const city = nearestCity(a.lon, a.lat);
+  const comune = comuni.length ? comuneOf(a.lon, a.lat)?.name || '' : '';
   const key = `${street}|${num}|${city}|${a.lat.toFixed(5)}|${a.lon.toFixed(5)}`;
   if (seen.has(key)) continue;
   seen.add(key);
-  rows.push({ street, num, cap: '', city, lat: +a.lat.toFixed(7), lon: +a.lon.toFixed(7) });
+  rows.push({ street, num, cap: '', city, comune, lat: +a.lat.toFixed(7), lon: +a.lon.toFixed(7) });
 }
 rows.sort((a, b) => (a.street < b.street ? -1 : a.street > b.street ? 1 : a.num < b.num ? -1 : a.num > b.num ? 1 : a.city < b.city ? -1 : a.city > b.city ? 1 : a.lat - b.lat));
 
 const withStreet = rows.filter((r) => r.street).length;
 const quotaVia = rows.length ? withStreet / rows.length : 0;
 const cities = new Set(rows.map((r) => r.city).filter(Boolean));
-console.log(`civici ${rows.length} · con via ${withStreet} (${(quotaVia * 100).toFixed(1)}%) · comuni ${cities.size}`);
+console.log(`civici ${rows.length} · con via ${withStreet} (${(quotaVia * 100).toFixed(1)}%) · località ${cities.size} · places ${placeTable.length}`);
 
 // ---- SQLite ----
 const dbPath = path.join(outDir, `addr-${id}.sqlite`);
@@ -301,9 +448,21 @@ CREATE TABLE addr (
   num TEXT NOT NULL,
   cap TEXT NOT NULL,
   city TEXT NOT NULL,
+  comune TEXT NOT NULL DEFAULT '',
   lat REAL NOT NULL,
   lon REAL NOT NULL
 );
+CREATE TABLE places (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  name_norm TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  comune TEXT NOT NULL DEFAULT '',
+  is_comune INTEGER NOT NULL DEFAULT 0,
+  lat REAL NOT NULL,
+  lon REAL NOT NULL
+);
+CREATE INDEX idx_places_norm ON places(name_norm);
 CREATE VIRTUAL TABLE addr_fts USING fts5(
   street_norm,
   content='addr',
@@ -321,11 +480,15 @@ CREATE TRIGGER addr_au AFTER UPDATE ON addr BEGIN
   INSERT INTO addr_fts(rowid, street_norm) VALUES (new.id, new.street_norm);
 END;
 `);
-const ins = db.prepare('INSERT INTO addr (street_norm, num, cap, city, lat, lon) VALUES (?, ?, ?, ?, ?, ?)');
+const ins = db.prepare('INSERT INTO addr (street_norm, num, cap, city, comune, lat, lon) VALUES (?, ?, ?, ?, ?, ?, ?)');
 const insertAll = db.transaction((list) => {
-  for (const r of list) ins.run(r.street, r.num, r.cap, r.city, r.lat, r.lon);
+  for (const r of list) ins.run(r.street, r.num, r.cap, r.city, r.comune, r.lat, r.lon);
 });
 insertAll(rows);
+const insPlace = db.prepare('INSERT INTO places (name, name_norm, kind, comune, is_comune, lat, lon) VALUES (?, ?, ?, ?, ?, ?, ?)');
+db.transaction((list) => {
+  for (const p of list) insPlace.run(p.name, p.name_norm, p.kind, p.comune, p.is_comune, p.lat, p.lon);
+})(placeTable);
 db.exec(`CREATE INDEX idx_addr_street_num ON addr(street_norm, num);
 CREATE INDEX idx_addr_city ON addr(city);
 INSERT INTO addr_fts(addr_fts) VALUES('integrity-check');
@@ -375,9 +538,22 @@ fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 // ---- tabella di prova: 30 indirizzi del comune campione (nomi bambini finti) ----
 const cityCounts = new Map();
 for (const r of rows) if (r.city) cityCounts.set(r.city, (cityCounts.get(r.city) || 0) + 1);
-const sampleCity = args.sampleCity || [...cityCounts].sort((a, b) => b[1] - a[1])[0]?.[0] || 'Neviano degli Arduini';
+const rankedCities = [...cityCounts].sort((a, b) => b[1] - a[1]);
+let sampleCity = args.sampleCity || rankedCities[0]?.[0] || 'Neviano degli Arduini';
+if ((cityCounts.get(sampleCity) || 0) < 30) {
+  // con i confini comunali il nome del comune capoluogo può avere pochi civici: si usa la località più grande
+  const fallback = rankedCities.find(([c, n]) => c !== sampleCity && n >= 30)?.[0];
+  if (fallback) sampleCity = fallback;
+}
 const PREFIX = /^(via|piazza|corso|viale|strada|largo)\s/;
-const sampleRowsAll = rows.filter((r) => r.city === sampleCity && r.street && r.num);
+// evita i civici doppi (due punti con stessa via+numero): il geocoder ne restituisce uno solo
+const dupCount = new Map();
+for (const r of rows) {
+  const k = `${r.city}|${r.street}|${r.num}`;
+  dupCount.set(k, (dupCount.get(k) || 0) + 1);
+}
+const uniqueAddr = (r) => dupCount.get(`${r.city}|${r.street}|${r.num}`) === 1;
+const sampleRowsAll = rows.filter((r) => r.city === sampleCity && r.street && r.num && uniqueAddr(r));
 const sampleRows = sampleRowsAll.filter((r) => PREFIX.test(r.street));
 const samplePool = sampleRows.length >= 15 ? sampleRows : sampleRowsAll;
 const byStreet = new Map();
@@ -403,8 +579,8 @@ const sample = picked.slice(0, 30).map((r, i) => ({
   // coordinate attese: servono solo al playground/test
   atteso: { lat: r.lat, lon: r.lon },
 }));
-fs.writeFileSync(path.join(outDir, 'prova-30.json'), JSON.stringify({ comune: sampleCity, righe: sample }, null, 2) + '\n');
+fs.writeFileSync(path.join(outDir, `prova-30-${id}.json`), JSON.stringify({ comune: sampleCity, righe: sample }, null, 2) + '\n');
 
 console.log(`scritto ${path.relative(ROOT, dbPath)} (${(sqliteSize / 1024 / 1024).toFixed(2)} MB, gz ${(gzSize / 1024 / 1024).toFixed(2)} MB) e ${mapName} (${(pmtilesSize / 1024 / 1024).toFixed(2)} MB)`);
 console.log(`manifest: ${path.relative(ROOT, manifestPath)} · regione ${id} · build ${buildDate}`);
-console.log(`tabella prova: public/data/prova-30.json (${sample.length} indirizzi di ${sampleCity})`);
+console.log(`tabella prova: public/data/prova-30-${id}.json (${sample.length} indirizzi di ${sampleCity})`);

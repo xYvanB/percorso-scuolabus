@@ -2,10 +2,12 @@
 
 Due script Node (niente Python):
 
-- `build.mjs`: da un PMTiles Protomaps ricava `public/data/addr-<id>.sqlite` (+ `.gz`), aggiorna
-  `public/data/regions.json`; copia il `.pmtiles` in `public/data/map-<id>.pmtiles` e genera
-  `public/data/prova-30.json` (30 indirizzi della località campione, nomi bambini finti).
+- `build.mjs`: da un PMTiles Protomaps + i confini comunali Overpass ricava `public/data/addr-<id>.sqlite` (+ `.gz`),
+  aggiorna `public/data/regions.json`; copia il `.pmtiles` in `public/data/map-<id>.pmtiles` e genera
+  `public/data/prova-30-<id>.json` (30 indirizzi della località campione, senza civici doppi, nomi bambini finti).
 - `make-fixture.mjs`: crea il fixture SQLite finto per i test del geocoder.
+
+`make-mock.mjs` (in `scripts/`) rigenera `public/data/mock-bambini.xlsx` e il modello vuoto `public/data/modello-bambini.xlsx`.
 
 ## 1. Estrarre la mappa (comando usato)
 
@@ -23,12 +25,35 @@ unzip pmtiles.zip
 Risultato: `neviano.pmtiles` 4,85 MB (z0–15, layer Protomaps basemaps v5: `roads`, `buildings`, `places`, …).
 Lo zoom 0–14 serve alla vista d'insieme della mappa; il grafo stradale usa le tile z15 (+3 km di margine nel worker).
 
+Seconda area (Traversetolo, include Castione de' Baratti):
+
+```bash
+./pmtiles.exe extract https://build.protomaps.com/20261222.pmtiles traversetolo.pmtiles \
+  --bbox=10.325,44.585,10.455,44.700 --maxzoom=15
+```
+
+## 1-bis. Confini comunali (Overpass)
+
+Serve a dare a ogni civico il **comune reale** (prima era il centro abitato più vicino, che sbagliava i civici
+sui bordi: es. Piazza Matteotti a Ciano d'Enza finiva a Bazzano). Il file è `.tools/comuni.json`:
+
+```bash
+curl -s -A "percorso-scuolabus-data-build/1.0" -X POST https://overpass-api.de/api/interpreter \
+  --data-urlencode 'data=[out:json][timeout:60];rel["boundary"="administrative"]["admin_level"="8"](44.40,10.15,44.70,10.50);out geom;' \
+  -o .tools/comuni.json
+```
+
+Se il file manca, `build.mjs` avvisa e ricade sul centro abitato più vicino (`--boundaries` per indicarne un altro).
+
 ## 2. Costruire il dataset indirizzi
 
 ```bash
 node data-build/build.mjs --id neviano --nome "Neviano degli Arduini" \
   --bbox=10.225,44.464,10.408,44.610 --pmtiles .tools/neviano.pmtiles \
   --sampleCity "Neviano degli Arduini"
+
+node data-build/build.mjs --id traversetolo --nome "Traversetolo" \
+  --bbox=10.325,44.585,10.455,44.700 --pmtiles .tools/traversetolo.pmtiles
 ```
 
 Cosa fa, in ordine:
@@ -37,20 +62,23 @@ Cosa fa, in ordine:
 2. layer `roads` → segmenti con `name` (o `name:it`), inseriti in una griglia ~50 m;
 3. per ogni civico, la via è la strada più vicina **entro 40 m**; se non c'è, `street_norm` resta vuota
    (~19% dei civici nell'area di Neviano: tappe "da correggere a mano");
-4. il comune/località è il `places` più vicino: i nomi compaiono ai zoom bassi come `kind=locality` con
-   `kind_detail=city|town|village` (letti da z10 a z15, priorità city > town > village);
-5. `cap` resta vuoto: le tile Protomaps non portano il CAP;
+4. il comune reale viene dai **confini amministrativi OSM** (Overpass `admin_level=8`, point-in-polygon);
+   la località mostrata è il `places` più vicino (z10–15, `city|town|village|hamlet|locality|neighbourhood`) **dentro lo stesso comune**, cercato anche ~6 km oltre il bbox (così Ciano d'Enza vale anche per i
+   civici sul bordo est). Senza `.tools/comuni.json` ricade sul centro abitato più vicino in assoluto;
+5. `cap` resta vuoto: le tile Protomaps non portano il CAP (il browser però lo usa già come controllo di
+   coerenza appena un dataset lo compila: vedi `applyCap` in `src/core/geocoder.ts`);
 6. `norm()` è importata da `src/core/norm.mjs`, la stessa usata dal browser;
 7. scrive SQLite con schema
-   `addr(id INTEGER PRIMARY KEY, street_norm, num, cap, city, lat, lon)` + `addr_fts` FTS5
+   `addr(id INTEGER PRIMARY KEY, street_norm, num, cap, city, comune, lat, lon)` + `places(name, name_norm, kind, comune, is_comune, lat, lon)` (comuni, frazioni e località con coordinate: il browser risolve «Bazzano» in un punto e giudica i candidati per vicinanza) + `addr_fts` FTS5
    (`content='addr'`, `content_rowid='id'`) con trigger `addr_ai/ad/au`, indici su `(street_norm,num)` e `city`,
    `ANALYZE; VACUUM;`;
 8. scrive anche `addr-<id>.sqlite.gz` (gzip -9: 0,51 MB → 0,16 MB) e `regions.json` con
    `{ id, nome, bbox, addr, map, minzoom, maxzoom, build, civici, quotaVia }`; `addr` punta al `.gz`
    (il browser lo decomprime con `DecompressionStream`, saltando se il server l'ha già decompresso).
 
-Output Neviano (2026-12-22): **4 185 civici**, 3 381 con via nota (80,8%), 17 località dell'intorno,
-SQLite 0,51 MB (gz 0,16 MB), PMTiles 4,85 MB.
+Output Neviano (2026-12-25): **4 185 civici**, 3 381 con via nota (80,8%), 30 località/frazioni, SQLite 0,54 MB
+(gz 0,17 MB), PMTiles 4,85 MB. Output Traversetolo: **12 127 civici**, 86,2% con via, SQLite 1,47 MB (gz 0,44 MB),
+PMTiles 3,87 MB. La tabella di prova è per area: `prova-30-neviano.json`, `prova-30-traversetolo.json`.
 
 ### Dataset e release
 

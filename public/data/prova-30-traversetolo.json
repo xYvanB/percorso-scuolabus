@@ -1,0 +1,305 @@
+{
+  "comune": "Traversetolo",
+  "righe": [
+    {
+      "nome": "Bambino 01",
+      "via": "Largo Cesare Battisti",
+      "civico": "38a",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.641296,
+        "lon": 10.3803205
+      }
+    },
+    {
+      "nome": "Bambino 02",
+      "via": "Largo Fanfulla",
+      "civico": "72",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6373855,
+        "lon": 10.381203
+      }
+    },
+    {
+      "nome": "Bambino 03",
+      "via": "Piazza Alberto Rondani",
+      "civico": "22",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6397922,
+        "lon": 10.3814712
+      }
+    },
+    {
+      "nome": "Bambino 04",
+      "via": "Piazza Cavour",
+      "civico": "47",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.639025,
+        "lon": 10.3827399
+      }
+    },
+    {
+      "nome": "Bambino 05",
+      "via": "Piazza Fanfulla",
+      "civico": "25b",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6382215,
+        "lon": 10.3820613
+      }
+    },
+    {
+      "nome": "Bambino 06",
+      "via": "Piazza Guglielmo Marconi",
+      "civico": "30",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6398227,
+        "lon": 10.3816456
+      }
+    },
+    {
+      "nome": "Bambino 07",
+      "via": "Piazza Rondani",
+      "civico": "4",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6396987,
+        "lon": 10.3823027
+      }
+    },
+    {
+      "nome": "Bambino 08",
+      "via": "Piazza Vittorio Veneto",
+      "civico": "29",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6401052,
+        "lon": 10.3819969
+      }
+    },
+    {
+      "nome": "Bambino 09",
+      "via": "Strada Dei Groppi",
+      "civico": "6",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6330624,
+        "lon": 10.3610221
+      }
+    },
+    {
+      "nome": "Bambino 10",
+      "via": "Strada Privata G Mezzadroli",
+      "civico": "3",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6375057,
+        "lon": 10.3807631
+      }
+    },
+    {
+      "nome": "Bambino 11",
+      "via": "Strada Rotoli",
+      "civico": "8",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6295999,
+        "lon": 10.3879434
+      }
+    },
+    {
+      "nome": "Bambino 12",
+      "via": "Via Adolfo Tosi",
+      "civico": "4",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6439678,
+        "lon": 10.3758305
+      }
+    },
+    {
+      "nome": "Bambino 13",
+      "via": "Via Alcide De Gasperi",
+      "civico": "31",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6451166,
+        "lon": 10.3751278
+      }
+    },
+    {
+      "nome": "Bambino 14",
+      "via": "Via Anna Fontana",
+      "civico": "4",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6416071,
+        "lon": 10.3746825
+      }
+    },
+    {
+      "nome": "Bambino 15",
+      "via": "Via Antonio Fogazzaro",
+      "civico": "5a",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6411319,
+        "lon": 10.3766513
+      }
+    },
+    {
+      "nome": "Bambino 16",
+      "via": "Via Antonio Vivaldi",
+      "civico": "2",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6492022,
+        "lon": 10.3832737
+      }
+    },
+    {
+      "nome": "Bambino 17",
+      "via": "Via Armando Diaz",
+      "civico": "30",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6363854,
+        "lon": 10.3826755
+      }
+    },
+    {
+      "nome": "Bambino 18",
+      "via": "Via B Ponticelli",
+      "civico": "32",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6489618,
+        "lon": 10.3851566
+      }
+    },
+    {
+      "nome": "Bambino 19",
+      "via": "Via Boni Ottavio",
+      "civico": "58a",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6471947,
+        "lon": 10.3777161
+      }
+    },
+    {
+      "nome": "Bambino 20",
+      "via": "Via Bora",
+      "civico": "5",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6443724,
+        "lon": 10.3867149
+      }
+    },
+    {
+      "nome": "Bambino 21",
+      "via": "Via Braglia",
+      "civico": "16",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6385631,
+        "lon": 10.3705546
+      }
+    },
+    {
+      "nome": "Bambino 22",
+      "via": "Via Bruno Buozzi",
+      "civico": "17",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6399105,
+        "lon": 10.3761229
+      }
+    },
+    {
+      "nome": "Bambino 23",
+      "via": "Via Caduti In Russia",
+      "civico": "5",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6423819,
+        "lon": 10.3775874
+      }
+    },
+    {
+      "nome": "Bambino 24",
+      "via": "Via Carcarecchio",
+      "civico": "25",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6449258,
+        "lon": 10.3701764
+      }
+    },
+    {
+      "nome": "Bambino 25",
+      "via": "Via Carnerini",
+      "civico": "3",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6398685,
+        "lon": 10.377008
+      }
+    },
+    {
+      "nome": "Bambino 26",
+      "via": "Via Case Rotte",
+      "civico": "2",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6442312,
+        "lon": 10.3733468
+      }
+    },
+    {
+      "nome": "Bambino 27",
+      "via": "Via Cesare Pavese",
+      "civico": "2",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6362003,
+        "lon": 10.3830993
+      }
+    },
+    {
+      "nome": "Bambino 28",
+      "via": "Via Cesare Sarti",
+      "civico": "26",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6466433,
+        "lon": 10.3866935
+      }
+    },
+    {
+      "nome": "Bambino 29",
+      "via": "Via Corradi",
+      "civico": "3",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6477443,
+        "lon": 10.3786388
+      }
+    },
+    {
+      "nome": "Bambino 30",
+      "via": "Via Croce Azzurra",
+      "civico": "3i",
+      "comune": "Traversetolo",
+      "atteso": {
+        "lat": 44.6441052,
+        "lon": 10.3859344
+      }
+    }
+  ]
+}

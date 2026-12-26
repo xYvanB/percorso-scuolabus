@@ -18,9 +18,14 @@ for (const r of uniq) byCity.set(r.city, [...(byCity.get(r.city) || []), r]);
 const tit = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 const pick = (city, i) => byCity.get(city)[i % byCity.get(city).length];
 
-const cities = ['Neviano degli Arduini', 'Bazzano', 'Urzano', 'Cedogno'];
+const cities = [...byCity.entries()]
+  .filter(([, list]) => list.length >= 4)
+  .sort((a, b) => b[1].length - a[1].length)
+  .slice(0, 4)
+  .map(([c]) => c);
 const picks = [];
 for (let i = 0; i < 14; i++) picks.push(pick(cities[i % cities.length], Math.floor(i / cities.length)));
+const refusoCity = tit(cities[1] || cities[0]);
 
 const header = ['Bambino', 'Indirizzo andata', 'Civico', 'CAP', 'Comune', 'Usa andata', 'Usa ritorno', 'Indirizzo ritorno', 'Civico ritorno', 'Carrozzina'];
 const rows = [header];
@@ -52,10 +57,10 @@ picks.forEach((a, i) => {
 });
 
 // righe "sporche" apposta
-rows.push(['Paola Refuso', 'Piazza Mat', '14', '', 'Bazzano', 'sì', 'sì', '', '', 'no']); // refuso → dubbio
-rows.push(['Nino Inesistente', 'Via Zzzqqq Inesistente', '99', '', 'Neviano degli Arduini', 'sì', 'sì', '', '', 'no']); // non trovato
+rows.push(['Paola Refuso', 'Piazza Mat', '14', '', refusoCity, 'sì', 'sì', '', '', 'no']); // refuso → dubbio
+rows.push(['Nino Inesistente', 'Via Zzzqqq Inesistente', '99', '', tit(cities[0]), 'sì', 'sì', '', '', 'no']); // non trovato
 rows.push(['', tit(picks[0].street_norm), picks[0].num, '', tit(picks[0].city), 'sì', 'sì', '', '', 'no']); // nome mancante
-rows.push(['Senza Via', '', '', '', 'Neviano degli Arduini', 'sì', 'sì', '', '', 'no']); // via mancante
+rows.push(['Senza Via', '', '', '', tit(cities[0]), 'sì', 'sì', '', '', 'no']); // via mancante
 rows.push(['Doppio No', tit(picks[1].street_norm), picks[1].num, '', tit(picks[1].city), 'no', 'no', '', '', 'no']); // né andata né ritorno
 rows.push(['', '', '', '', '', '', '', '', '', '']); // riga vuota: va ignorata
 

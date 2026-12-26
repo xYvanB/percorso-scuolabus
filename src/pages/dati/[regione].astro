@@ -61,7 +61,7 @@ const mapName = region.map.split('/').pop() || '';
     <h2>Come è fatto</h2>
     <p>
       Mappa: build Protomaps del {region.build} (basemaps v5), letta dal browser come PMTiles. Indice indirizzi:
-      SQLite con tabella <code>addr(street_norm, num, cap, city, lat, lon)</code> + indice FTS5; via ricavata dalla
+      SQLite con tabella <code>addr(street_norm, num, cap, city, comune, lat, lon)</code> + <code>places(name, kind, comune, lat, lon)</code> + indice FTS5; via ricavata dalla
       strada OpenStreetMap più vicina entro 40 m al civico, comune dal centro abitato più vicino, CAP vuoto (non
       presente nelle tile). Le tile z15 di <code>roads</code> danno anche il grafo stradale per tempi e distanze.
     </p>
