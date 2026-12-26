@@ -199,7 +199,7 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
       },
       {
         h: 'Licenza e attribuzione',
-        p: 'Dati © OpenStreetMap contributors (ODbL 1.0): gli indici e le mappe sono opere derivate da OSM, quindi attribuzione + share-alike ODbL, non la EUPL del codice. Schema e tile: Protomaps (BSD-3-Clause). Attribuzione visibile nel piè di pagina della mappa e nei fogli di marcia (con ODbL e URL, perché su carta il link non si può cliccare). Testi completi: /licenze/.',
+        p: 'Dati © OpenStreetMap contributors (ODbL 1.0): gli indici e le mappe sono opere derivate da OSM, quindi attribuzione + share-alike ODbL, non la EUPL del codice. Schema e tile: Protomaps (BSD-3-Clause). Le mappe contengono anche il layer landcover (z0–7) da ESA WorldCover (CC BY 4.0: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium) e lo strato earth da Natural Earth (pubblico dominio). Attribuzione visibile nella mappa, nel piè di pagina del sito e nei fogli di marcia (con ODbL e URL, perché su carta il link non si può cliccare). Testi completi e sorgente su GitHub: /licenze/.',
       },
       {
         h: 'Vedi anche',

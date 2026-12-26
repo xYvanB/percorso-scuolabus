@@ -92,6 +92,10 @@ serve, `public/data/bambini-40.csv`.
 - Se aggiungi una dipendenza: versione **esatta** in `package.json` (`repo.test.ts` lo controlla) e il testo
   della licenza in `public/licenses/` (il test verifica che `NOTICE` e `/licenze/` la linkino).
 
+## Comportamento
+
+In breve in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): critica il codice, mai dati veri di bambini, niente spam.
+
 ## Licenza dei contributi
 
 Il progetto è **EUPL-1.2** (`LICENSE`, versione italiana ufficiale in `EUPL-1.2-IT.txt`). Aprendo una PR accetti che il tuo

@@ -7,6 +7,8 @@ Attribuzioni e licenze di terze parti
 
 Codice: licenza EUPL-1.2; il testo ufficiale in inglese è `LICENSE`, quello ufficiale
 in italiano è `EUPL-1.2-IT.txt` (anche in `public/licenses/EUPL-1.2-IT.txt`).
+Sorgente completo (art. 5 EUPL: chi pubblica il sito deve dire dove sta il codice):
+https://github.com/xYvanB/percorso-scuolabus
 I testi completi delle licenze elencate qui sotto stanno in `public/licenses/` e
 sono serviti dal sito in `/licenses/`.
 
@@ -16,9 +18,18 @@ Dati e mappa (public/data/ e release `data`)
   dalla banca dati OpenStreetMap (civici, strade, luoghi, confini comunali
   admin_level=8) → ODbL 1.0 (public/licenses/ODbL-1.0.txt),
   © OpenStreetMap contributors — https://www.openstreetmap.org/copyright
-- Mappe offline map-<id>.pmtiles: build Protomaps (basemaps v5); i dati dentro
+- Le mappe offline map-<id>.pmtiles: build Protomaps (basemaps v5); i dati dentro
   sono OSM sotto ODbL 1.0, schema e stile derivano da Protomaps basemaps
-  (BSD-3-Clause, public/licenses/BSD-3-Clause-Protomaps-basemaps.txt)
+  (BSD-3-Clause, public/licenses/BSD-3-Clause-Protomaps-basemaps.txt). Lo strato
+  `earth` (e i poligoni di `water`) vengono da Natural Earth (pubblico dominio,
+  nessuna attribuzione obbligatoria) e da osmdata.openstreetmap.de (ODbL, già
+  coperto da «© OpenStreetMap contributors»).
+- Le stesse mappe contengono anche il layer `landcover` (zoom 0–7), derivato da ESA
+  WorldCover (via Protomaps/Daylight, basemaps v5) → CC BY 4.0
+  (public/licenses/CC-BY-4.0.txt). Il nostro stile non lo disegna, ma il layer sta
+  dentro il .pmtiles che ridistribuiamo. Attribuzione:
+  «© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021)
+  processed by ESA WorldCover consortium» (CC BY 4.0) — https://esa-worldcover.org
 - File di esempio in public/data/, anch'essi dati derivati da OSM → ODbL 1.0
   (© OpenStreetMap contributors): bambini-40.csv, mock-bambini.xlsx,
   prova-30-neviano.json, prova-30-traversetolo.json. I nomi dei bambini sono
@@ -90,4 +101,6 @@ Strumenti di sviluppo (non finiscono in dist/, tranne i runtime indicati sopra)
 
 Il foglio di marcia stampato e l'export Excel riportano
 «© OpenStreetMap contributors · ODbL 1.0 · openstreetmap.org/copyright» (e Protomaps
-dove c'è la mappa), così l'attribuzione resta leggibile anche su carta.
+per la mappa), così l'attribuzione resta leggibile anche su carta. Nel piè di pagina
+del sito e nei crediti della mappa c'è anche ESA WorldCover / Natural Earth per le
+tile offline.

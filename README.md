@@ -89,7 +89,7 @@ public/data/{regions.json,prova-30-<id>.json,bambini-40.csv,mock-bambini.xlsx,mo
 scripts/{copy-vendor.mjs,make-mock.mjs,verify-data.mjs} · data-build/{build.mjs,make-fixture.mjs,README.md}
 .github/{workflows/ci.yml,dependabot.yml,ISSUE_TEMPLATE/,pull_request_template.md}
 tests/e2e/*.spec.ts · playwright.config.ts · vitest.config.ts · assets/screenshot.png
-LICENSE · EUPL-1.2-IT.txt · NOTICE · README.md · CONTRIBUTING.md · SECURITY.md · NOTES.md
+LICENSE · EUPL-1.2-IT.txt · NOTICE · README.md · CONTRIBUTING.md · SECURITY.md · CODE_OF_CONDUCT.md · NOTES.md
 ```
 
 ## Come funziona (in breve)
@@ -160,7 +160,8 @@ LICENSE · EUPL-1.2-IT.txt · NOTICE · README.md · CONTRIBUTING.md · SECURITY
   point-in-polygon; `.tools/comuni.json`) e poi la località è il centro abitato più vicino *dentro lo stesso comune*.
 - Il CAP non è nelle tile Protomaps → campo vuoto; ~19% dei civici di Neviano non ha strada con nome entro 40 m →
   via vuota (da correggere a mano).
-- Dati © OpenStreetMap contributors (ODbL 1.0) · schema/tile © Protomaps — vedi `NOTICE`.
+- Dati © OpenStreetMap contributors (ODbL 1.0) · schema/tile © Protomaps (BSD-3-Clause) · layer `landcover`
+  © ESA WorldCover (CC BY 4.0) · `earth` © Natural Earth (pubblico dominio) — vedi `NOTICE`.
 - **Cosa significa per chi ripubblica**: gli indici `addr-*.sqlite.gz` e le mappe `map-*.pmtiles` (quelli della
   release `data`) sono opere derivate da OSM → **ODbL 1.0**: attribuzione «© OpenStreetMap contributors» e
   share-alike sui database derivati. Il codice dell'app è EUPL-1.2, i due piani non si confondono.
@@ -187,6 +188,7 @@ Dettagli di tile/confini/numeri attesi: `data-build/README.md`.
 
 - `CONTRIBUTING.md`: come lanciare test e build, cosa serve sapere su solver/geocoder/dati, quanto supporto c'è.
 - `SECURITY.md`: come segnalare una vulnerabilità in privato (GitHub Private Vulnerability Reporting).
+- `CODE_OF_CONDUCT.md`: poche righe (critica il codice, niente dati veri, niente spam).
 - Issue e PR hanno un template che ricorda: **mai file veri** nei thread, si usa `public/data/mock-bambini.xlsx`.
 
 ## Pubblicazione
@@ -231,10 +233,14 @@ In `dist/` finiscono anche `/licenze/` e `/licenses/*.txt` (i testi completi).
 - **Codice**: **EUPL-1.2** — `LICENSE` (testo ufficiale in inglese) e `EUPL-1.2-IT.txt` (versione ufficiale in
   italiano), © 2026 Yvan (xYvanB). Copyleft: chi modifica e distribuisce lo fa con la stessa licenza; nell'Appendice EUPL
   ci sono le licenze compatibili (GPL/AGPL/MPL/LGPL/EPL/CC BY-SA) per le opere combinate.
-- **Dati e mappa** (release `data`): **ODbL 1.0** (© OpenStreetMap contributors) + schema Protomaps BSD-3-Clause.
+- **Dati e mappa** (release `data`): **ODbL 1.0** (© OpenStreetMap contributors) + schema Protomaps BSD-3-Clause +
+  layer `landcover` © ESA WorldCover **CC BY 4.0** (`CC-BY-4.0.txt`; il nostro stile non lo disegna, ma sta nel
+  `.pmtiles`) + `earth` Natural Earth (pubblico dominio).
 - **Librerie e caratteri**: BSD-3-Clause (MapLibre, PMTiles, pbf, vector-tile), MIT (sql.js, React, Astro runtime
   isole, Vite/Rolldown), Apache-2.0 (SheetJS), SIL OFL 1.1 (Noto Sans); più le 17 dipendenze indirette di MapLibre
   e PMTiles (ISC/MIT/BSD-2/MIT-Apache: elenco in `NOTICE`).
 
-Elenco con le versioni: `NOTICE`. Testi completi in `public/licenses/`, pubblicati dal sito in `/licenze/`.
+Elenco con le versioni: `NOTICE`. Testi completi in `public/licenses/`, pubblicati dal sito in `/licenze/`
+(con il link al sorgente su GitHub richiesto dall'art. 5 EUPL, anche nel piè di pagina).
+I commit fino al 22/12/2026 erano sotto MIT: dalla versione del 26/12 il codice è EUPL-1.2 (resta MIT chi prende quei commit).
 Contributi: si accettano sotto EUPL-1.2 (inbound = outbound, nessun CLA) — vedi `CONTRIBUTING.md`.

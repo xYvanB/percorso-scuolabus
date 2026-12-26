@@ -85,7 +85,8 @@ La tabella di prova è per area: `prova-30-neviano.json`, `prova-30-traversetolo
 ### Dataset e release
 
 Gli asset pesanti (`.pmtiles`, `.sqlite*`) sono in `.gitignore` e pubblicati nella **release GitHub** tag `data`
-(licenza dei dati: **ODbL 1.0**, © OpenStreetMap contributors — non la EUPL del codice; vedi `NOTICE`):
+(licenza dei dati: **ODbL 1.0**, © OpenStreetMap contributors; layer `landcover` © ESA WorldCover, **CC BY 4.0**;
+`earth` Natural Earth pubblico dominio — non la EUPL del codice; vedi `NOTICE`):
 
 ```bash
 # scaricare (checkout nuovo)
@@ -96,7 +97,15 @@ gh release upload data public/data/addr-<id>.sqlite.gz public/data/map-<id>.pmti
 ```
 
 La release ha anche le note con aree, numeri e licenza: aggiornale con `gh release edit data --notes-file …` quando
-aggiungi un'area. `regions.json` usa URL relativi (`data/addr-neviano.sqlite.gz`, `data/map-neviano.pmtiles`): a
+aggiungi un'area. Nelle note devono stare OSM (ODbL) **e** ESA WorldCover (CC BY 4.0) con la stringa di
+attribuzione, più Natural Earth (pubblico dominio):
+
+```
+Attribuzione obbligatoria del layer landcover (z0–7) dentro i .pmtiles:
+© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021)
+processed by ESA WorldCover consortium — CC BY 4.0 (https://esa-worldcover.org)
+Strato earth: © Natural Earth (pubblico dominio). Dati OSM: © OpenStreetMap contributors, ODbL 1.0.
+``` `regions.json` usa URL relativi (`data/addr-neviano.sqlite.gz`, `data/map-neviano.pmtiles`): a
 runtime i file sono serviti dalla stessa origine dell'app (lo SW li mette in cache). Niente GitHub Pages.
 
 ## 3. Test e fixture

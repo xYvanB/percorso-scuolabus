@@ -3177,8 +3177,10 @@ export default function App() {
                     ariaLabel={`Mappa dei percorsi ${direction}`}
                   /></Suspense>
                   <p className="small muted">
-                    © OpenStreetMap contributors · Protomaps — percorsi ottimizzati con euristica (veicoli minimi,
-                    poi {params.objective === 'dist' ? 'km' : 'tempo'}).
+                    ©{' '}
+                    <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a> ·{' '}
+                    <a href="https://esa-worldcover.org" rel="noopener">ESA WorldCover</a> · Protomaps — percorsi
+                    ottimizzati con euristica (veicoli minimi, poi {params.objective === 'dist' ? 'km' : 'tempo'}).
                   </p>
                 </section>
               )}

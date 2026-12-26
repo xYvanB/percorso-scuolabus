@@ -16,7 +16,13 @@ function walk(dir: string): string[] {
 }
 
 describe('igiene del repository', () => {
-  const HOST_LINK_OK = ['www.openstreetmap.org', 'eupl.eu'];
+  const HOST_LINK_OK = [
+    'www.openstreetmap.org',
+    'eupl.eu',
+    'github.com',
+    'esa-worldcover.org',
+    'protomaps.com',
+  ];
 
   it('nessun http(s):// in src/ tranne link di attribuzione e licenza', () => {
     const files = walk(path.join(ROOT, 'src')).filter((f) => /\.(ts|tsx|mjs|astro|css)$/.test(f));
@@ -86,6 +92,7 @@ describe('igiene del repository', () => {
       'README.md',
       'CONTRIBUTING.md',
       'SECURITY.md',
+      'CODE_OF_CONDUCT.md',
       'src/pages/licenze.astro',
       '.github/ISSUE_TEMPLATE/bug_report.yml',
       '.github/ISSUE_TEMPLATE/feature_request.yml',
@@ -113,6 +120,7 @@ describe('igiene del repository', () => {
   it('testi completi delle licenze di terzi in public/licenses/', () => {
     const attesi = [
       'OFL-1.1-NotoSans.txt',
+      'CC-BY-4.0.txt',
       'ODbL-1.0.txt',
       'BSD-3-Clause-MapLibre-GL-JS.txt',
       'BSD-3-Clause-PMTiles.txt',
@@ -180,6 +188,24 @@ describe('igiene del repository', () => {
       ) as { license?: string };
       expect(pkg.license, name).toMatch(lic);
     }
+  });
+
+  it('sorgente linkato (EUPL art. 5) e attribuzione ESA WorldCover dove serve', () => {
+    const repo = 'github.com/xYvanB/percorso-scuolabus'; // senza schema: il test sugli URL qui sopra
+    const base = fs.readFileSync(path.join(ROOT, 'src/layouts/Base.astro'), 'utf8');
+    const lic = fs.readFileSync(path.join(ROOT, 'src/pages/licenze.astro'), 'utf8');
+    const dati = fs.readFileSync(path.join(ROOT, 'src/pages/dati/[regione].astro'), 'utf8');
+    expect(base).toContain(repo); // piè di pagina, tutte le pagine
+    expect(lic).toContain(repo);
+    expect(dati).toContain(repo);
+    const notice = fs.readFileSync(path.join(ROOT, 'NOTICE'), 'utf8');
+    for (const src of [notice, lic, dati]) {
+      expect(src).toContain('ESA WorldCover');
+      expect(src).toContain('CC BY 4.0');
+    }
+    expect(notice).toContain('CC-BY-4.0.txt');
+    expect(lic).toContain('CC-BY-4.0.txt');
+    expect(notice).toContain('Natural Earth');
   });
 
   it('attribuzione OSM su stampa ed Excel con la licenza, non solo il copyright', () => {

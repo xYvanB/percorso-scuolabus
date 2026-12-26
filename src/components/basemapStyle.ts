@@ -36,7 +36,12 @@ export function basemapStyle(
       minzoom,
       maxzoom,
       bounds: sourceBounds[i] ?? bbox,
-      ...(i === 0 ? { attribution: '© OpenStreetMap contributors · Protomaps' } : {}),
+      ...(i === 0
+        ? {
+            attribution:
+              '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL) · landcover © <a href="https://esa-worldcover.org" target="_blank" rel="noopener">ESA WorldCover</a> · <a href="https://protomaps.com" target="_blank" rel="noopener">Protomaps</a>',
+          }
+        : {}),
     } as never;
   });
 
