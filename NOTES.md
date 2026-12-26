@@ -554,7 +554,8 @@ testo ufficiale in italiano, familiare alla PA).
   `Bambino 01…30` nel playground), indirizzi = civici OSM reali. Nessun segreto né path personale nei file
   tracciati (`git ls-files | grep` su `Users\`, email, token: niente).
 - **Verifica**: `tsc` pulito · vitest **93/93** · Playwright **18/18** · build **13 pagine** (c'è `/licenze/`) ·
-  `data:verify` 4/4 · clone pulito in `/tmp` con dataset scaricati dalla release: `npm ci`, `data:verify`,
-  `npm test`, `npm run build` verdi.
+  `data:verify` 4/4 · clone pulito in `/tmp` (`git clone` + `npm ci` + dataset dalla release): `tsc` pulito,
+  vitest 90 passati + 3 saltati (i test sul dataset reale vogliono il `.sqlite` decompresso: `gunzip -k`, vedi
+  README), build 13 pagine. `npm audit --omit=dev` 0 vulnerabilità.
 - **Resta a Yvan**: rendere pubblico il repo (irreversibile di fatto), argomenti/topic, secret scanning e
   branch protection dopo il flip; `NOTES.md` resta pubblico così com'è (riletto: niente da togliere).

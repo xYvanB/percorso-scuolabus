@@ -14,7 +14,8 @@ npm run dev                               # http://localhost:4321
 ```
 
 Senza i dataset l'app parte ma il geocoder e la mappa restano vuoti (i test unitari usano fixture committati e
-sono verdi lo stesso). In alternativa ai due `--pattern`: scarica i 4 file dalla pagina delle release.
+sono verdi lo stesso). In alternativa ai due `--pattern`: scarica i 4 file dalla pagina delle release. Per i 3
+test del geocoder sul dataset reale serve anche `gunzip -k public/data/addr-neviano.sqlite.gz`.
 
 ## Cosa deve passare prima di una PR
 

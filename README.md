@@ -34,7 +34,9 @@ geocoder. Si scaricano dalla release `data`:
 gh release download data --pattern '*.sqlite.gz' --pattern '*.pmtiles' --dir public/data
 ```
 
-Senza `gh`: gli stessi quattro file sono allegati alla pagina delle release su GitHub.
+Senza `gh`: gli stessi quattro file sono allegati alla pagina delle release su GitHub. I test del geocoder sul
+dataset reale (3 di 93) vogliono anche l'indice decompresso: `gunzip -k public/data/addr-neviano.sqlite.gz`
+(senza, quegli `skipIf` restano saltati e gli altri 90 passano).
 
 Senza dataset l'app parte e segnala l'errore; i test unitari usano fixture committati e restano verdi.
 
