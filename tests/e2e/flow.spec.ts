@@ -216,6 +216,30 @@ test('più aree e indirizzo aggiunto a mano dalla fase Indirizzi', async ({ page
   expect(errs).toEqual([]);
 });
 
+test('più aree: il foglio di marcia in testa le riporta tutte', async ({ page }) => {
+  const errs = trackErrors(page);
+  page.on('dialog', (d) => void d.accept());
+  await page.addInitScript(() => {
+    window.print = () => {};
+  });
+  await page.goto('/app/', { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: '2 · Indirizzi' }).click();
+  await page.getByRole('checkbox', { name: /Traversetolo/ }).check();
+  await page.locator('.manual-add summary').click();
+  await page.getByLabel('Nome bambino (facoltativo)').fill('Bimbo Manuale');
+  await page.getByLabel('Via', { exact: true }).fill('Largo Cesare Battisti');
+  await page.getByLabel('Civico', { exact: true }).fill('38a');
+  await page.getByLabel('Comune', { exact: true }).fill('Traversetolo');
+  await page.getByRole('button', { name: 'Aggiungi indirizzo' }).click();
+  await expect(page.getByText('1/1 indirizzi pronti')).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: /Avanti: scuola e mezzi/ }).click();
+  await solveFromConfig(page);
+  await page.getByRole('button', { name: 'Stampa foglio di marcia' }).click();
+  await expect(page.locator('#print-root .print-route').first()).toHaveCount(1);
+  await expect(page.locator('#print-root')).toContainText('Neviano degli Arduini + Traversetolo');
+  expect(errs).toEqual([]);
+});
+
 test('file mock Excel: mappatura automatica, righe da sistemare, dubbio e non trovato', async ({ page }) => {
   await page.goto('/app/', { waitUntil: 'networkidle' });
   await expect(page.getByRole('link', { name: 'mock-bambini.xlsx' })).toBeVisible();

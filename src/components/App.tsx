@@ -359,6 +359,8 @@ export default function App() {
   const regionId = regionIds[0] || '';
   const selectedRegions = useMemo(() => regions.filter((r) => regionIds.includes(r.id)), [regions, regionIds]);
   const region = selectedRegions[0] || null;
+  /** tutte le aree scelte, come nell'Excel: «Neviano degli Arduini + Traversetolo» */
+  const regionNames = useMemo(() => selectedRegions.map((r) => r.nome).join(' + '), [selectedRegions]);
   const mapUrls = useMemo(() => selectedRegions.map((r) => dataUrl(r.map)), [selectedRegions]);
   const areaBbox = useMemo(() => unionBbox(selectedRegions), [selectedRegions]);
   const mapBounds = useMemo(() => selectedRegions.map((r) => r.bbox as [number, number, number, number]), [selectedRegions]);
@@ -1644,7 +1646,7 @@ export default function App() {
       exportExcel({
         scenario: buildPrint(),
         results: dirResults,
-        regionName: selectedRegions.map((r) => r.nome).join(' + '),
+        regionName: regionNames,
         nameMode,
         showWc,
       });
@@ -3130,7 +3132,7 @@ export default function App() {
         <PrintSheet
           scenario={printPayload}
           results={dirResults}
-          regionName={region?.nome || ''}
+          regionName={regionNames}
           mapImage={mapImage}
           nameMode={nameMode}
           showWc={showWc}
