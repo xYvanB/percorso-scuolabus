@@ -59,7 +59,8 @@ export default function PrintSheet({ scenario, results, regionName, mapImage, na
                   <figure className="print-map">
                     <img src={mapImage} alt={`Mappa dei percorsi (${label})`} />
                     <figcaption>
-                      © OpenStreetMap contributors · Protomaps — percorsi ottimizzati con euristica
+                      © OpenStreetMap contributors · ODbL 1.0 · openstreetmap.org/copyright · Protomaps — percorsi
+                      ottimizzati con euristica
                     </figcaption>
                   </figure>
                 )}
@@ -93,7 +94,7 @@ export default function PrintSheet({ scenario, results, regionName, mapImage, na
                   </p>
                 )}
                 <footer className="print-foot">
-                  <span>© OpenStreetMap contributors · Protomaps</span>
+                  <span>© OpenStreetMap contributors · ODbL 1.0 · openstreetmap.org/copyright · Protomaps</span>
                   <span>
                     Calcolato il {computedAt} · {fmtKm(dr.sched.distM)} · percorsi ottimizzati con euristica
                   </span>

@@ -172,7 +172,7 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
     sections: [
       {
         h: 'Foglio di marcia',
-        p: 'Una pagina per veicolo e direzione: testata con area, scuola, mezzo, posti, partenza/arrivo/km/durata; tabella con numero, orario, tappa, bambini, minuti a bordo e firma; mappa statica in prima pagina; piè di pagina con © OpenStreetMap contributors · Protomaps e data di calcolo. Si ottiene con Stampa → Salva come PDF del browser. Nella fase Percorsi si sceglie «Nomi su foglio di marcia ed Excel»: completi, solo iniziali o solo numero di bambini; la casella ♿ decide se mostrare le carrozzine. Con i nomi completi un avviso ricorda che il foglio contiene dati di minori.',
+        p: 'Una pagina per veicolo e direzione: testata con area, scuola, mezzo, posti, partenza/arrivo/km/durata; tabella con numero, orario, tappa, bambini, minuti a bordo e firma; mappa statica in prima pagina; piè di pagina con © OpenStreetMap contributors · ODbL 1.0 · openstreetmap.org/copyright e data di calcolo. Si ottiene con Stampa → Salva come PDF del browser. Nella fase Percorsi si sceglie «Nomi su foglio di marcia ed Excel»: completi, solo iniziali o solo numero di bambini; la casella ♿ decide se mostrare le carrozzine. Con i nomi completi un avviso ricorda che il foglio contiene dati di minori.',
       },
       {
         h: 'Excel',
@@ -199,7 +199,7 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
       },
       {
         h: 'Licenza e attribuzione',
-        p: 'Dati © OpenStreetMap contributors (ODbL 1.0): gli indici e le mappe sono opere derivate da OSM, quindi attribuzione + share-alike ODbL, non la EUPL del codice. Schema e tile: Protomaps (BSD-3-Clause). Attribuzione visibile nel piè di pagina della mappa e nei fogli di marcia. Testi completi: /licenze/.',
+        p: 'Dati © OpenStreetMap contributors (ODbL 1.0): gli indici e le mappe sono opere derivate da OSM, quindi attribuzione + share-alike ODbL, non la EUPL del codice. Schema e tile: Protomaps (BSD-3-Clause). Attribuzione visibile nel piè di pagina della mappa e nei fogli di marcia (con ODbL e URL, perché su carta il link non si può cliccare). Testi completi: /licenze/.',
       },
       {
         h: 'Vedi anche',

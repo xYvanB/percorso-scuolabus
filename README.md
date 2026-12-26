@@ -229,11 +229,12 @@ In `dist/` finiscono anche `/licenze/` e `/licenses/*.txt` (i testi completi).
 ## Licenza
 
 - **Codice**: **EUPL-1.2** — `LICENSE` (testo ufficiale in inglese) e `EUPL-1.2-IT.txt` (versione ufficiale in
-  italiano), © 2026 Yvan. Copyleft: chi modifica e distribuisce lo fa con la stessa licenza; nell'Appendice EUPL
+  italiano), © 2026 Yvan (xYvanB). Copyleft: chi modifica e distribuisce lo fa con la stessa licenza; nell'Appendice EUPL
   ci sono le licenze compatibili (GPL/AGPL/MPL/LGPL/EPL/CC BY-SA) per le opere combinate.
 - **Dati e mappa** (release `data`): **ODbL 1.0** (© OpenStreetMap contributors) + schema Protomaps BSD-3-Clause.
-- **Librerie e caratteri**: BSD-3-Clause (MapLibre, PMTiles, pbf, vector-tile), MIT (sql.js, React), Apache-2.0
-  (SheetJS), SIL OFL 1.1 (Noto Sans).
+- **Librerie e caratteri**: BSD-3-Clause (MapLibre, PMTiles, pbf, vector-tile), MIT (sql.js, React, Astro runtime
+  isole, Vite/Rolldown), Apache-2.0 (SheetJS), SIL OFL 1.1 (Noto Sans); più le 17 dipendenze indirette di MapLibre
+  e PMTiles (ISC/MIT/BSD-2/MIT-Apache: elenco in `NOTICE`).
 
 Elenco con le versioni: `NOTICE`. Testi completi in `public/licenses/`, pubblicati dal sito in `/licenze/`.
 Contributi: si accettano sotto EUPL-1.2 (inbound = outbound, nessun CLA) — vedi `CONTRIBUTING.md`.

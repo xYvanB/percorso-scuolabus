@@ -5,7 +5,8 @@ import Base from '../layouts/Base.astro';
   <h1>Privacy in 10 righe</h1>
   <ol>
     <li>I dati che carichi (nomi, indirizzi, orari) restano nel tuo browser.</li>
-    <li>Non c'è backend, non c'è account, non c'è analytics né telemetria.</li>
+    <li>Non c'è backend, non c'è account, non c'è analytics né telemetria. L'hosting (qualunque server web) può
+      però registrare indirizzi IP e user-agent nei log di accesso: è l'unico trattamento lato server.</li>
     <li>Le uniche richieste di rete sono GET a file statici: l'app, la mappa e l'indice indirizzi.</li>
     <li>L'indice indirizzi contiene solo vie e civici OpenStreetMap, non i tuoi bambini.</li>
     <li>La cache di geocoding salva solo «indirizzo normalizzato → coordinate» delle correzioni scelte o confermate, e scade il 1º settembre (si può spegnere).</li>
@@ -15,4 +16,15 @@ import Base from '../layouts/Base.astro';
     <li>Il service worker mette in cache i file delle aree (mappa e indice indirizzi) alla prima visita, per l'uso offline.</li>
     <li>La stampa/PDF avviene con il motore del browser: nessun server.</li>
   </ol>
+
+  <section class="card">
+    <h2>Se lo usi in un Comune (GDPR)</h2>
+    <p>
+      L'app gira nel browser di chi la usa, quindi non manda dati dei bambini a nessun server. Ma chi la usa
+      per conto di un Comune con dati veri (nomi, indirizzi, orari) resta il <strong>titolare del
+      trattamento</strong> ai fini GDPR: decide base giuridica, conservazione e informativa alle famiglie.
+      Il fornitore dell'hosting del sito statico è un responsabile del trattamento per i log di accesso
+      (art. 28 GDPR), da nominare con il suo DPA.
+    </p>
+  </section>
 </Base>

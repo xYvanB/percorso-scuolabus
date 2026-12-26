@@ -166,7 +166,10 @@ export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
         ]);
       }
       aoa.push([]);
-      aoa.push(['© OpenStreetMap contributors · Protomaps · calcolato il', dateStr]);
+      aoa.push([
+        '© OpenStreetMap contributors · ODbL 1.0 · openstreetmap.org/copyright · Protomaps · calcolato il',
+        dateStr,
+      ]);
       const ws = XLSX.utils.aoa_to_sheet(aoa);
       ws['!cols'] = [{ wch: 4 }, { wch: 8 }, { wch: 42 }, { wch: 46 }, { wch: 18 }, { wch: 9 }, { wch: 9 }, { wch: 10 }];
       XLSX.utils.book_append_sheet(wb, ws, sheetName(`${dir === 'andata' ? 'Andata' : 'Ritorno'} ${r.vehicleName}`, used));
