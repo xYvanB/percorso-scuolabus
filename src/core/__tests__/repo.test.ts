@@ -43,7 +43,12 @@ describe('igiene del repository', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
     const all = { ...pkg.dependencies, ...pkg.devDependencies } as Record<string, string>;
     for (const [name, ver] of Object.entries(all)) {
-      expect(ver, name).toMatch(/^\d+\.\d+\.\d+$/);
+      if (name === 'xlsx') {
+        // SheetJS aggiornato: su npm si ferma a 0.18.5, le versioni corrette stanno sul CDN
+        expect(ver, name).toMatch(/^https:\/\/cdn\.sheetjs\.com\/xlsx-\d+\.\d+\.\d+\/xlsx-\d+\.\d+\.\d+\.tgz$/);
+      } else {
+        expect(ver, name).toMatch(/^\d+\.\d+\.\d+$/);
+      }
     }
     expect(pkg.license).toBe('MIT');
   });
