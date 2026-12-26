@@ -267,21 +267,67 @@ export default function MapView({
     else map.once('load', apply);
   }, [markers, fitToContent]);
 
-  // marker del punto da correggere / scegliere: trascinabile + clic
+  // marker del punto da correggere / scegliere: trascinabile solo in modalità picking + clic
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     pickMarker.current?.remove();
     pickMarker.current = null;
+    let raf = 0;
+    let dragging = false;
+    let lastT = 0;
     if (pickPoint) {
       const el = document.createElement('div');
       el.className = 'map-marker map-marker-pick';
       el.textContent = '📍';
-      el.title = 'Trascina per spostare il segnaposto';
-      const marker = new Marker({ element: el, anchor: 'bottom', draggable: true })
+      el.title = pickMode ? 'Trascina per spostare il segnaposto' : 'Posizione attuale (usa «Segna sulla mappa» per spostarla)';
+      const marker = new Marker({ element: el, anchor: 'bottom', draggable: !!pickMode })
         .setLngLat([pickPoint.lon, pickPoint.lat])
         .addTo(map);
+
+      // Trascinando il segnaposto verso il bordo, la mappa scorre da sola (come nelle mappe
+      // «vere»): così si può portare il pin anche fuori dalla vista senza mollarlo.
+      const autoPan = (t: number) => {
+        raf = 0;
+        if (!dragging) return;
+        const box = map.getContainer();
+        const w = box.clientWidth;
+        const h = box.clientHeight;
+        const dt = lastT ? Math.min(0.05, Math.max(0, (t - lastT) / 1000)) : 1 / 60;
+        lastT = t;
+        const edge = Math.max(28, Math.min(72, Math.min(w, h) * 0.2));
+        const maxSpeed = 650; // px al secondo
+        const speed = (penetration: number) => Math.min(1, penetration / edge) * maxSpeed;
+        const p = map.project(marker.getLngLat());
+        let vx = 0;
+        let vy = 0;
+        if (p.x < edge) vx = speed(edge - p.x);
+        else if (p.x > w - edge) vx = -speed(p.x - (w - edge));
+        if (p.y < edge) vy = speed(edge - p.y);
+        else if (p.y > h - edge) vy = -speed(p.y - (h - edge));
+        if (vx || vy) {
+          // il contenuto scorre di (dx, dy) px: il nuovo centro è il punto che ora sta lì
+          const dx = vx * dt;
+          const dy = vy * dt;
+          const next = map.unproject([w / 2 - dx, h / 2 - dy]);
+          map.jumpTo({ center: next });
+          // il segnaposto resta sotto il puntatore: aggiorna il punto geografico
+          marker.setLngLat(map.unproject(p));
+        }
+        raf = requestAnimationFrame(autoPan);
+      };
+      marker.on('dragstart', () => {
+        dragging = true;
+        lastT = 0;
+        if (!raf) raf = requestAnimationFrame(autoPan);
+      });
+      marker.on('drag', () => {
+        if (dragging && !raf) raf = requestAnimationFrame(autoPan);
+      });
       marker.on('dragend', () => {
+        dragging = false;
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
         const ll = marker.getLngLat();
         onPickRef.current?.({ lat: ll.lat, lon: ll.lng });
       });
@@ -291,7 +337,12 @@ export default function MapView({
         map.easeTo({ center: [pickPoint.lon, pickPoint.lat] });
       }
     }
-  }, [pickPoint]);
+    return () => {
+      dragging = false;
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+    };
+  }, [pickPoint, pickMode]);
 
   // marker della ricerca mappa (lente): centra e ingrandisce
   useEffect(() => {
