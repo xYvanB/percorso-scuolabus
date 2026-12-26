@@ -564,3 +564,21 @@ testo ufficiale in italiano, familiare alla PA).
   README), build 13 pagine. `npm audit --omit=dev` 0 vulnerabilità.
 - **Resta a Yvan**: rendere pubblico il repo (irreversibile di fatto), argomenti/topic, secret scanning e
   branch protection dopo il flip; `NOTES.md` resta pubblico così com'è (riletto: niente da togliere).
+
+## 2026-12-26 — audit licenze: 17 dipendenze indirette + Astro/Vite
+
+- **`public/licenses/`**: 19 testi nuovi, copiati verbatim dai tarball (tranne `murmurhash-js`, che nel tarball
+  non ha il `LICENSE`: testo dal README upstream, © 2011 Gary Court). MapLibre: 8 ISC (`point-geometry`,
+  `geojson-vt`, `maplibre-gl-style-spec`, `earcut`, `kdbush`, `potpack`, `quickselect`, `tinyqueue`), 5 MIT
+  (`vt-pbf`, `bidi-js`, `gl-matrix`, `murmurhash-js`, `zustand`), 2 BSD-2 (`tiny-sdf`, `unitbezier`),
+  `@maplibre/mlt` MIT OR Apache (file upstream con entrambi, si applica MIT). PMTiles: `fflate` MIT.
+  Bundle: `MIT-Astro.txt` (runtime `<astro-island>` + `client-*.js`) e `MIT-Vite-Rolldown.txt`
+  (`rolldown-runtime-*.js`).
+- **`NOTICE`** riscritto: sezione «Dipendenze indirette» con versioni e file, Astro/Vite spostati tra le librerie
+  incluse, file di esempio dichiarati ODbL, footer stampa/Excel con `ODbL 1.0 · openstreetmap.org/copyright`.
+- **Copyright** `© 2026 Yvan (xYvanB)` in `NOTICE`, `README.md`, `/licenze/`.
+- **Privacy**: l'IP log dell'hosting sta nel punto 2 (l'elenco resta di 10 voci, il test e2e conta 10 `<li>`) +
+  card «Se lo usi in un Comune (GDPR)» (titolare = Comune, hosting = responsabile art. 28).
+- **Test**: `repo.test.ts` cresce a 22 file attesi (soglia >400 B, i testi ISC sono ~730 B), controllo dei
+  `license` in `node_modules` per i 17 pacchetti, controllo della stringa ODbL in stampa ed Excel.
+- **Verifica**: `tsc` pulito · vitest **95/95** · build 13 pagine · `dist/licenses` 30 file.
