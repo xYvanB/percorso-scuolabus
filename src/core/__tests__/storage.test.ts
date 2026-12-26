@@ -1,13 +1,14 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
+  clearAllLocalData,
   clearGeocache,
+  clearLegacyLocalData,
   geoKey,
   loadConfig,
   loadGeocache,
   loadMappingPresets,
+  removeGeocacheEntry,
   saveConfig,
-  saveDraft,
-  loadDraft,
   saveGeocacheEntry,
   saveMappingPreset,
   listLocalKeys,
@@ -55,24 +56,42 @@ describe('storage: nessun dato personale in cache condivise', () => {
     expect(loadGeocache()).toEqual({});
   });
 
-  it('config, preset e bozza si salvano e rileggono senza nomi', () => {
-    saveConfig({ regionId: 'neviano', params: DEFAULT_PARAMS });
+  it('removeGeocacheEntry toglie solo la correzione di un indirizzo', () => {
+    saveGeocacheEntry('via uno|1|borgo', 45.5, 8.1);
+    saveGeocacheEntry('via due|2|borgo', 45.6, 8.2);
+    removeGeocacheEntry('via uno|1|borgo');
+    const cache = loadGeocache();
+    expect(Object.keys(cache)).toEqual(['via due|2|borgo']);
+    // chiave inesistente: nessun errore e cache intatta
+    removeGeocacheEntry('via tre|3|borgo');
+    expect(Object.keys(loadGeocache())).toEqual(['via due|2|borgo']);
+  });
+
+  it('config e preset si salvano e rileggono senza nomi', () => {
+    saveConfig({ regionId: 'neviano', regionIds: ['neviano', 'traversetolo'], params: DEFAULT_PARAMS });
     expect(loadConfig().regionId).toBe('neviano');
+    expect(loadConfig().regionIds).toEqual(['neviano', 'traversetolo']);
     saveMappingPreset('Comune 2026', ['Nome', 'Via'], { nome: 0, via: 1 });
     expect(Object.keys(loadMappingPresets())).toContain('Comune 2026');
-    saveDraft({
-      regionId: 'neviano',
-      direction: 'andata',
-      stops: [{ id: 's1', label: 'Via Prova 12', lat: 45.5, lon: 8, seats: 2, wc: 1 }],
-    });
-    const d = loadDraft()!;
-    expect(d.stops[0].seats).toBe(2);
-    expect(d.updatedAt).toBeTruthy();
     const all = listLocalKeys();
     expect(all.every((k) => k.startsWith('scuolabus.'))).toBe(true);
+    expect(all).not.toContain('scuolabus.bozza');
     for (const k of all) {
       const v = localStorage.getItem(k) || '';
       expect(v).not.toMatch(/Mario|Rossi/);
     }
+  });
+
+  it('la bozza legacy viene rimossa all’avvio e «cancella tutti i dati locali» svuota scuolabus.*', () => {
+    localStorage.setItem('scuolabus.bozza', JSON.stringify({ stops: [{ label: 'Via Prova 12' }] }));
+    localStorage.setItem('altro', 'resta');
+    clearLegacyLocalData();
+    expect(localStorage.getItem('scuolabus.bozza')).toBeNull();
+    saveConfig({ regionId: 'neviano' });
+    saveGeocacheEntry('via prova|1|borgo prova', 45.5, 8);
+    saveMappingPreset('p', ['Nome'], { nome: 0 });
+    clearAllLocalData();
+    expect(listLocalKeys()).toEqual([]);
+    expect(localStorage.getItem('altro')).toBe('resta');
   });
 });

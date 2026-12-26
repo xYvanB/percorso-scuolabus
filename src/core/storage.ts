@@ -9,8 +9,10 @@ const K = {
   config: `${PREFIX}config`,
   geocache: `${PREFIX}geocache`,
   mappings: `${PREFIX}mappings`,
-  draft: `${PREFIX}bozza`,
 } as const;
+
+/** Chiave della vecchia bozza di lavoro (rimossa: salvava indirizzi e conteggi in chiaro). */
+const LEGACY_DRAFT_KEY = `${PREFIX}bozza`;
 
 function store(): Storage | null {
   try {
@@ -60,6 +62,13 @@ export function saveGeocacheEntry(key: string, lat: number, lon: number): void {
   writeJson(K.geocache, cache);
 }
 
+export function removeGeocacheEntry(key: string): void {
+  const cache = loadGeocache();
+  if (!(key in cache)) return;
+  delete cache[key];
+  writeJson(K.geocache, cache);
+}
+
 export function clearGeocache(): void {
   const s = store();
   try {
@@ -72,6 +81,8 @@ export function clearGeocache(): void {
 // ---- configurazione (senza nomi) ----
 export interface StoredConfig {
   regionId?: string;
+  /** aree selezionate (la prima è quella principale: mappa e caricamento base) */
+  regionIds?: string[];
   vehicles?: Vehicle[];
   school?: School;
   params?: SolveParams;
@@ -107,37 +118,22 @@ export function deleteMappingPreset(name: string): MappingPresets {
   return all;
 }
 
-// ---- bozza di lavoro tra i reload: tappe con conteggi, veicoli, scuola, parametri (senza nomi) ----
-export interface DraftStop {
-  id: string;
-  label: string;
-  lat: number;
-  lon: number;
-  seats: number;
-  wc: number;
-}
-
-export interface Draft {
-  regionId?: string;
-  direction: 'andata' | 'ritorno';
-  stops: DraftStop[];
-  school?: School;
-  vehicles?: Vehicle[];
-  params?: SolveParams;
-  updatedAt?: string;
-}
-
-export function saveDraft(draft: Draft): void {
-  writeJson(K.draft, { ...draft, updatedAt: new Date().toISOString() });
-}
-
-export function loadDraft(): Draft | null {
-  return readJson<Draft | null>(K.draft, null);
-}
-
-export function clearDraft(): void {
+/** Rimuove la bozza salvata dalle versioni precedenti (all'avvio). */
+export function clearLegacyLocalData(): void {
   try {
-    store()?.removeItem(K.draft);
+    store()?.removeItem(LEGACY_DRAFT_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Cancella tutte le chiavi `scuolabus.*` (config, preset, cache indirizzi e bozza legacy). */
+export function clearAllLocalData(): void {
+  const s = store();
+  if (!s) return;
+  try {
+    for (const k of listLocalKeys()) s.removeItem(k);
+    s.removeItem(LEGACY_DRAFT_KEY);
   } catch {
     /* ignore */
   }
