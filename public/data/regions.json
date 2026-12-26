@@ -15,7 +15,9 @@
       "maxzoom": 15,
       "build": "2026-12-25",
       "civici": 4185,
-      "quotaVia": 0.8079
+      "quotaVia": 0.8079,
+      "addrSha256": "21171815ec09066cc29813c73634b7162337bdc5684f855189e4d4754d98ff08",
+      "mapSha256": "1399b641f1427ff63aa65b8890875ba2ac6a649be42b1127f8fd63e64efdaa23"
     },
     {
       "id": "traversetolo",
@@ -32,7 +34,9 @@
       "maxzoom": 15,
       "build": "2026-12-25",
       "civici": 12127,
-      "quotaVia": 0.8623
+      "quotaVia": 0.8623,
+      "addrSha256": "264d040654b16352d5f690144c6aa13f3674b764fca8531eafb3e41a21e74fa9",
+      "mapSha256": "f083a0b9ccc5e834df8a44df7ac05b7a47212641c565bd0c69178b33908874df"
     }
   ]
 }

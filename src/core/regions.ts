@@ -11,6 +11,9 @@ export interface RegionInfo {
   build: string;
   civici: number;
   quotaVia: number;
+  /** impronte SHA-256 (esadecimale) dei due file, scritte da build.mjs */
+  addrSha256?: string;
+  mapSha256?: string;
 }
 
 export interface RegionsManifest {
@@ -32,11 +35,10 @@ export function unionBbox(regions: RegionInfo[]): [number, number, number, numbe
 
 const BASE = import.meta.env.BASE_URL || '/';
 
-/** Risolve un URL del manifest: assoluto (release GitHub) così com'è, relativo → sotto la base dell'app. */
+/** Risolve un URL del manifest: solo file sulla stessa origine, sotto la base dell'app. */
 export function dataUrl(url: string): string {
-  if (/^https?:\/\//i.test(url) || url.startsWith('blob:') || url.startsWith('data:')) return url;
   const base = BASE.endsWith('/') ? BASE : `${BASE}/`;
-  return `${base}${url.replace(/^\.?\//, '')}`;
+  return `${base}${url.replace(/^(\.\/|\/)+/, '')}`;
 }
 
 export async function loadRegions(fetchImpl: typeof fetch = fetch): Promise<RegionInfo[]> {

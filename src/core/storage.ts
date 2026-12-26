@@ -9,6 +9,7 @@ const K = {
   config: `${PREFIX}config`,
   geocache: `${PREFIX}geocache`,
   mappings: `${PREFIX}mappings`,
+  remember: `${PREFIX}remember`,
 } as const;
 
 /** Chiave della vecchia bozza di lavoro (rimossa: salvava indirizzi e conteggi in chiaro). */
@@ -46,36 +47,118 @@ function writeJson(key: string, value: unknown): void {
 }
 
 // ---- cache geocoding: chiave = indirizzo normalizzato, valore = [lat, lon] ----
+// Ci finiscono solo le correzioni scelte a mano/confermate, con scadenza a fine anno scolastico.
 export type GeoCache = Record<string, [number, number]>;
+
+interface StoredGeocache {
+  v: 2;
+  /** epoch ms: dopo questa data la cache si butta (fine anno scolastico) */
+  exp: number;
+  e: GeoCache;
+}
 
 export function geoKey(street: string, num: string, city: string): string {
   return `${norm(street)}|${normNum(num)}|${norm(city)}`;
 }
 
+/** Scadenza predefinita: 1º settembre successivo (fine anno scolastico). */
+export function cacheExpiry(now: Date = new Date()): number {
+  const y = now.getFullYear();
+  const sept = new Date(y, 8, 1, 0, 0, 0, 0);
+  return (now.getTime() < sept.getTime() ? sept : new Date(y + 1, 8, 1, 0, 0, 0, 0)).getTime();
+}
+
+/** Preferenza «ricorda le correzioni su questo computer» (default sì). */
+export function rememberCorrections(): boolean {
+  const s = store();
+  if (!s) return false;
+  try {
+    return s.getItem(K.remember) !== '0';
+  } catch {
+    return false;
+  }
+}
+
+export function setRememberCorrections(on: boolean): void {
+  const s = store();
+  if (!s) return;
+  try {
+    if (on) s.removeItem(K.remember);
+    else s.setItem(K.remember, '0');
+  } catch {
+    /* ignore */
+  }
+}
+
 export function loadGeocache(): GeoCache {
-  return readJson<GeoCache>(K.geocache, {});
+  const s = store();
+  if (!s) return {};
+  const raw = readJson<unknown>(K.geocache, null);
+  if (!raw || typeof raw !== 'object') {
+    if (raw !== null) remove(K.geocache);
+    return {};
+  }
+  const obj = raw as Partial<StoredGeocache> & GeoCache;
+  // formato vecchio (mappa piatta, senza scadenza): si butta
+  if (obj.v !== 2 || typeof obj.exp !== 'number' || !obj.e || typeof obj.e !== 'object') {
+    remove(K.geocache);
+    return {};
+  }
+  if (obj.exp <= Date.now()) {
+    remove(K.geocache);
+    return {};
+  }
+  const out: GeoCache = {};
+  for (const [k, v] of Object.entries(obj.e)) {
+    if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'number' && typeof v[1] === 'number') {
+      out[k] = [v[0], v[1]];
+    }
+  }
+  return out;
+}
+
+function remove(key: string): void {
+  try {
+    store()?.removeItem(key);
+  } catch {
+    /* ignore */
+  }
 }
 
 export function saveGeocacheEntry(key: string, lat: number, lon: number): void {
+  if (!rememberCorrections()) return;
+  const s = store();
+  if (!s) return;
+  let exp = cacheExpiry();
+  try {
+    const raw = JSON.parse(s.getItem(K.geocache) || 'null') as Partial<StoredGeocache> | null;
+    if (raw && raw.v === 2 && typeof raw.exp === 'number' && raw.exp > Date.now()) exp = raw.exp;
+  } catch {
+    /* riparte dalla scadenza predefinita */
+  }
   const cache = loadGeocache();
   cache[key] = [+lat.toFixed(7), +lon.toFixed(7)];
-  writeJson(K.geocache, cache);
+  const stored: StoredGeocache = { v: 2, exp, e: cache };
+  writeJson(K.geocache, stored);
 }
 
 export function removeGeocacheEntry(key: string): void {
   const cache = loadGeocache();
   if (!(key in cache)) return;
   delete cache[key];
-  writeJson(K.geocache, cache);
-}
-
-export function clearGeocache(): void {
   const s = store();
+  let exp = cacheExpiry();
   try {
-    s?.removeItem(K.geocache);
+    const raw = JSON.parse(s?.getItem(K.geocache) || 'null') as Partial<StoredGeocache> | null;
+    if (raw && raw.v === 2 && typeof raw.exp === 'number') exp = raw.exp;
   } catch {
     /* ignore */
   }
+  writeJson(K.geocache, { v: 2, exp, e: cache } satisfies StoredGeocache);
+}
+
+export function clearGeocache(): void {
+  remove(K.geocache);
 }
 
 // ---- configurazione (senza nomi) ----

@@ -11,3 +11,8 @@ public/data/*.pmtiles
 public/data/*.sqlite
 public/data/*.sqlite-journal
 public/data/*.sqlite.gz
+# file esportati dall'app (contengono nomi e indirizzi di minori)
+scenario-scuolabus-*.json
+percorso-scuolabus-*.xlsx
+.env*
+!.env.example

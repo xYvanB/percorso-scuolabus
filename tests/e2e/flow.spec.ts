@@ -7,6 +7,7 @@ test('flusso completo con CSV di 40 bambini: geocode, solve, mappa, correzione, 
 }) => {
   const errs = trackErrors(page);
   const external = trackExternal(page);
+  page.on('dialog', (d) => void d.accept());
   await page.addInitScript(() => {
     (window as unknown as { __printed: number }).__printed = 0;
     window.print = () => {
@@ -99,41 +100,58 @@ test('flusso completo con CSV di 40 bambini: geocode, solve, mappa, correzione, 
   expect(external).toEqual([]);
 });
 
-test('nessun dato personale in localStorage: la cache indirizzi non contiene nomi, anche dopo reload', async ({
-  page,
-}) => {
+test('nessun dato personale in localStorage: cache solo dopo una correzione, senza nomi', async ({ page }) => {
   await importAndGeocode(page);
-  const snapshot = await page.evaluate(() => {
-    const out: Record<string, string> = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i)!;
-      if (k.startsWith('scuolabus.')) out[k] = localStorage.getItem(k)!;
-    }
-    return out;
-  });
-  expect(Object.keys(snapshot)).toContain('scuolabus.geocache');
+  const readAll = () =>
+    page.evaluate(() => {
+      const out: Record<string, string> = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i)!;
+        if (k.startsWith('scuolabus.')) out[k] = localStorage.getItem(k)!;
+      }
+      return out;
+    });
+  const snapshot = await readAll();
   expect(Object.keys(snapshot)).not.toContain('scuolabus.bozza');
-  const geocache = JSON.parse(snapshot['scuolabus.geocache']) as Record<string, unknown>;
-  expect(Object.keys(geocache).length).toBe(40);
-  for (const [k, v] of Object.entries(geocache)) {
-    // chiave = via normalizzata|civico|comune (niente nomi), valore = [lat, lon]
+  // i match automatici non si salvano più: la cache resta vuota finché non c'è una correzione
+  expect(snapshot['scuolabus.geocache']).toBeUndefined();
+
+  // una correzione scelta a mano (segnaposto sulla mappa) invece si salva
+  const first = page.locator('.addr-item').first();
+  await first.getByRole('button', { name: 'Modifica' }).click();
+  await first.getByRole('button', { name: 'Segna sulla mappa' }).click();
+  const map = page.locator('.geo-map-card .map-view');
+  await map.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(700);
+  const box = (await map.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(first.locator('.badge')).toContainText('segnato sulla mappa');
+  await expect
+    .poll(async () => Object.keys(await readAll()))
+    .toContain('scuolabus.geocache');
+  const after = await readAll();
+  const stored = JSON.parse(after['scuolabus.geocache']) as { v: number; exp: number; e: Record<string, number[]> };
+  expect(stored.v).toBe(2);
+  expect(stored.exp).toBeGreaterThan(Date.now());
+  expect(Object.keys(stored.e).length).toBe(1);
+  for (const [k, v] of Object.entries(stored.e)) {
     expect(k).toMatch(/^[a-z0-9 ]+\|[a-z0-9]+\|[a-z0-9 ]+$/);
-    expect(Array.isArray(v)).toBe(true);
-    expect(v as number[]).toHaveLength(2);
-    expect(typeof (v as number[])[0]).toBe('number');
+    expect(v).toHaveLength(2);
   }
-  // nessun nome completo di bambino (ne nome e cognome) in nessuna chiave
+  // nessun nome (né completo né singolo) in nessuna chiave
   const csv = fs.readFileSync('public/data/bambini-40.csv', 'utf8').split('\n').slice(1).filter(Boolean);
   const fullNames = csv.map((l) => l.split(';')[0]);
   for (const name of fullNames) {
-    for (const v of Object.values(snapshot)) expect(v).not.toContain(name);
+    for (const v of Object.values(after)) expect(v).not.toContain(name);
   }
 
-  // ricarica: la cache resta solo coordinate e l'app riparte pulita
+  // ricarica: l'app riparte pulita e in cache non ci sono nomi
   await page.reload({ waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { name: 'Percorso Scuolabus' })).toBeVisible();
-  const again = await page.evaluate(() => localStorage.getItem('scuolabus.geocache') || '');
-  for (const name of fullNames) expect(again).not.toContain(name);
+  const again = await readAll();
+  for (const name of fullNames) {
+    for (const v of Object.values(again)) expect(v).not.toContain(name);
+  }
 });
 
 test('indirizzo non trovato: niente match silenzioso, si posiziona sulla mappa', async ({ page }) => {
@@ -256,6 +274,7 @@ test('file mock Excel: mappatura automatica, righe da sistemare, dubbio e non tr
 });
 
 test('file senza intestazioni: prima riga = dati, preset senza nomi, cancella dati locali', async ({ page }) => {
+  page.on('dialog', (d) => void d.accept());
   const csv = [
     'Mario Rossi;Via Prova 12/A;Borgo Prova;sì;sì;no',
     'Lucia Bianchi;Via Roma 3;Borgo Prova;sì;sì;no',

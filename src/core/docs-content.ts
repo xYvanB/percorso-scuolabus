@@ -39,7 +39,7 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
   'formato-file': {
     title: 'Formato del file',
     intro:
-      'Sono accettati .xlsx, .xls e .csv (UTF-8, separatore virgola o punto e virgola). La prima riga non vuota contiene le intestazioni; se invece è già un bambino (file senza intestazioni) resta tra i dati e le colonne si chiamano «Colonna 1», «Colonna 2», …. Le righe vuote vengono saltate.',
+      'Sono accettati .xlsx, .xls e .csv (UTF-8, separatore virgola o punto e virgola). La prima riga non vuota contiene le intestazioni; se invece è già un bambino (file senza intestazioni) resta tra i dati e le colonne si chiamano «Colonna 1», «Colonna 2», …. Se nessuna cella somiglia a un titolo (es. «Rossi;Mario;Castello;Bazzano») l’app lo chiede: «la prima riga contiene i titoli?». Le righe vuote vengono saltate. Limiti: file fino a 5 MB, primi 5000 righe e 200 colonne di ogni foglio (il resto viene tagliato con un avviso). Un preset salva solo le intestazioni riconosciute: le altre diventano «Colonna N», così un nome non finisce in localStorage.',
     sections: [
       {
         h: 'Colonne riconosciute',
@@ -117,7 +117,7 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
       },
       {
         h: 'Cache e privacy',
-        p: 'Le correzioni stanno in localStorage con chiave «via normalizzata|civico|comune» e valore [lat, lon]: nessun nome. «Ripristina» toglie la sola correzione di un indirizzo; «Svuota cache correzioni» cancella tutto e ricalcola subito tutti gli indirizzi dall’indice. «Cancella tutti i dati locali» (fase Importa) rimuove configurazione, preset e cache indirizzi da questo browser.',
+        p: 'In cache finiscono solo le correzioni scelte o confermate (candidato, ricerca, segnaposto): i match automatici si ricalcolano a ogni apertura. Chiave «via normalizzata|civico|comune», valore [lat, lon]: nessun nome. La cache scade il 1º settembre successivo; la casella «Ricorda le correzioni su questo computer» la spegne del tutto. «Ripristina» toglie la sola correzione di un indirizzo; «Svuota cache correzioni» cancella tutto e ricalcola subito gli indirizzi dall’indice. «Cancella tutti i dati locali» (fase Importa, con conferma) rimuove configurazione, preset e cache indirizzi da questo browser.',
       },
       {
         h: 'Civici senza via',
@@ -171,15 +171,15 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
     sections: [
       {
         h: 'Foglio di marcia',
-        p: 'Una pagina per veicolo e direzione: testata con area, scuola, mezzo, posti, partenza/arrivo/km/durata; tabella con numero, orario, tappa, bambini, minuti a bordo e firma; mappa statica in prima pagina; piè di pagina con © OpenStreetMap contributors · Protomaps e data di calcolo. Si ottiene con Stampa → Salva come PDF del browser.',
+        p: 'Una pagina per veicolo e direzione: testata con area, scuola, mezzo, posti, partenza/arrivo/km/durata; tabella con numero, orario, tappa, bambini, minuti a bordo e firma; mappa statica in prima pagina; piè di pagina con © OpenStreetMap contributors · Protomaps e data di calcolo. Si ottiene con Stampa → Salva come PDF del browser. Nella fase Percorsi si sceglie «Nomi su foglio di marcia ed Excel»: completi, solo iniziali o solo numero di bambini; la casella ♿ decide se mostrare le carrozzine. Con i nomi completi un avviso ricorda che il foglio contiene dati di minori.',
       },
       {
         h: 'Excel',
-        p: 'Un foglio per veicolo/direzione + Riepilogo + Non serviti (se presenti).',
+        p: 'Un foglio per veicolo/direzione + Riepilogo + Non serviti (se presenti); stesse opzioni di nomi/carrozzine della stampa.',
       },
       {
         h: 'Scenario JSON',
-        p: 'Contiene aree (anche multiple), scuola, veicoli, parametri, tappe con coordinate, eventuali tappe finte, bambini e blocchi. Ricaricabile dalla fase Importa: i nomi restano nel file, non in localStorage. In lettura viene validato (tipi, intervalli, coordinate entro l’area) e chiede conferma prima di sovrascrivere le correzioni in cache.',
+        p: 'Contiene aree (anche multiple), scuola, veicoli, parametri, tappe con coordinate, eventuali tappe finte, bambini e blocchi. Ricaricabile dalla fase Importa: i nomi restano nel file, non in localStorage. In lettura viene validato (tipi, intervalli, coordinate entro l’area, tetti a bambini/tappe/veicoli, file fino a 5 MB) e chiede conferma prima di scrivere in cache le coordinate (nuove o diverse); la chiave della cache si ricalcola sempre dall’indirizzo. Volendo si salva cifrato con password (AES-GCM + PBKDF2 nel browser): senza password non si recupera.',
       },
     ],
   },

@@ -11,6 +11,7 @@ import {
   saveConfig,
   saveGeocacheEntry,
   saveMappingPreset,
+  setRememberCorrections,
   listLocalKeys,
 } from '../storage';
 import { DEFAULT_PARAMS } from '../types';
@@ -93,5 +94,31 @@ describe('storage: nessun dato personale in cache condivise', () => {
     clearAllLocalData();
     expect(listLocalKeys()).toEqual([]);
     expect(localStorage.getItem('altro')).toBe('resta');
+  });
+});
+
+describe('cache geocoding con scadenza e preferenza (punto 19)', () => {
+  it('scade al 1º settembre e le voci vecchie (mappa piatta) vengono buttate', () => {
+    localStorage.setItem('scuolabus.geocache', JSON.stringify({ 'via vecchia|1|borgo': [45.5, 8] }));
+    expect(loadGeocache()).toEqual({});
+    expect(localStorage.getItem('scuolabus.geocache')).toBeNull();
+    saveGeocacheEntry('via nuova|2|borgo', 45.5, 8);
+    const raw = JSON.parse(localStorage.getItem('scuolabus.geocache')!);
+    expect(raw.v).toBe(2);
+    expect(raw.exp).toBeGreaterThan(Date.now());
+    // scadenza passata: cache svuotata
+    raw.exp = Date.now() - 1000;
+    localStorage.setItem('scuolabus.geocache', JSON.stringify(raw));
+    expect(loadGeocache()).toEqual({});
+  });
+
+  it('con «non ricordare» non salva nulla', () => {
+    setRememberCorrections(false);
+    saveGeocacheEntry('via prova|1|borgo', 45.5, 8);
+    expect(loadGeocache()).toEqual({});
+    expect(localStorage.getItem('scuolabus.geocache')).toBeNull();
+    setRememberCorrections(true);
+    saveGeocacheEntry('via prova|1|borgo', 45.5, 8);
+    expect(Object.keys(loadGeocache())).toEqual(['via prova|1|borgo']);
   });
 });

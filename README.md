@@ -18,6 +18,7 @@ npm run preview      # serve dist/
 npm test             # vitest (unit + fixture)
 npm run test:e2e     # Playwright (avvia build+preview da solo)
 npm run data:build   # rigenera i dataset (vedi data-build/README.md)
+npm run data:verify  # controlla gli SHA-256 dei dataset contro regions.json
 ```
 
 I dataset pesanti (`public/data/*.sqlite*`, `*.pmtiles`) non sono committati: in locale servono per mappa e
@@ -75,7 +76,7 @@ src/core/{types,solver,schedule,net,net.worker,geocoder,importer,storage,export,
 src/core/__tests__/*.test.ts                (vitest)
 public/{sw.js,manifest.webmanifest,favicon.svg,icon-192.png,icon-512.png,maplibre-gl-worker.mjs}
 public/data/{regions.json,prova-30-<id>.json,bambini-40.csv,mock-bambini.xlsx,modello-bambini.xlsx}   (dataset grandi: release, gitignored)
-scripts/{copy-vendor.mjs,make-mock.mjs} · data-build/{build.mjs,make-fixture.mjs,README.md}
+scripts/{copy-vendor.mjs,make-mock.mjs,verify-data.mjs} · data-build/{build.mjs,make-fixture.mjs,README.md} · .github/{workflows/ci.yml,dependabot.yml}
 tests/e2e/*.spec.ts · playwright.config.ts · vitest.config.ts
 LICENSE · NOTICE · NOTES.md
 ```
@@ -119,14 +120,21 @@ LICENSE · NOTICE · NOTES.md
 
 - Nessun backend/account/analytics/font o CDN esterni; uniche richieste: GET stessa origine (app, mappa, dataset).
 - CSP in `<meta>` generata da Astro (`security.csp`): `default-src 'self'; img-src 'self' data: blob:; style-src
-  'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self'; base-uri 'none'; object-src 'none';
-  form-action 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-…'` (gli hash sono degli script inline delle
-  isole; `wasm-unsafe-eval` serve a sql.js). `frame-ancestors 'none'` va in un header HTTP (`public/_headers` per
-  gli hosting che lo supportano, altrimenti configurarlo sul server).
-- `localStorage`: `scuolabus.config` (area, veicoli, scuola, parametri, mappatura), `scuolabus.mappings` (preset),
-  `scuolabus.geocache` (`via normalizzata|civico|comune → [lat,lon]`). **Nessun nome bambino** in cache; i nomi
-  stanno solo in memoria e nello scenario JSON che scarichi tu. Niente bozza: «Cancella tutti i dati locali»
-  (fase Importa) svuota tutte le chiavi `scuolabus.*`.
+  'self' 'sha256-…'; style-src-attr 'unsafe-inline'; worker-src 'self'; connect-src 'self'; base-uri 'none';
+  object-src 'none'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-…'` (gli hash sono degli
+  script/stili inline delle isole; `wasm-unsafe-eval` serve a sql.js; `'unsafe-inline'` resta solo sugli attributi
+  `style=""` di React). `public/_headers` aggiunge `frame-ancestors 'none'`, `X-Frame-Options`, `nosniff`,
+  `Referrer-Policy: no-referrer`, `Permissions-Policy` e HSTS per gli hosting che lo leggono.
+- `localStorage`: `scuolabus.config` (area, veicoli, scuola, parametri, mappatura), `scuolabus.mappings` (preset:
+  solo intestazioni riconosciute, le altre «Colonna N»), `scuolabus.geocache`
+  (`{v:2, exp, e:{via normalizzata|civico|comune → [lat,lon]}}`, solo correzioni scelte/confermate, scade il 1º
+  settembre), `scuolabus.remember` (`0` = non ricordare nulla). **Nessun nome bambino** in cache; i nomi stanno
+  solo in memoria e nello scenario JSON che scarichi tu (volendo cifrato con password: AES-GCM + PBKDF2).
+  «Cancella tutti i dati locali» (fase Importa, con conferma) svuota tutte le chiave `scuolabus.*`.
+- Import: max 5 MB, primi 5000 righe/200 colonne; prima riga non riconosciuta → l'app chiede se sono titoli.
+  Stampa/Excel: nomi completi, iniziali o solo conteggio, ♿ a parte, avviso «dati di minori» con i nomi completi.
+- CI GitHub Actions (`.github/workflows/ci.yml`): `npm ci`, `tsc`, `vitest`, `npm audit --omit=dev`; Dependabot
+  settimanale per npm (xlsx escluso: arriva dal CDN SheetJS, si aggiorna a mano).
 - `/privacy` riassume tutto in 10 righe.
 
 ## Dati e licenze
@@ -166,7 +174,8 @@ altri progetti dello stesso dominio. Su Netlify/Cloudflare Pages `public/_header
   (sulle istanze dei test il budget non viene mai toccato, quindi è deterministico).
 - Dopo un reload restano configurazione e cache indirizzi (senza nomi), ma non le tappe/i bambini: i nomi si
   riaverano caricando lo scenario JSON o reimportando il file. Lo scenario JSON viene validato (tipi, intervalli,
-  coordinate entro l'area) e chiede conferma prima di sovrascrivere le correzioni in cache.
+  coordinate entro l'area, tetti a bambini/tappe/veicoli, 5 MB) e chiede conferma prima di scrivere le coordinate
+  in cache (nuove o diverse); la chiave si ricalcola sempre dall'indirizzo, mai dal file.
 - I nomi dei bambini non sono cifrati: chi usa lo stesso browser li vede (sono i suoi).
 - Il foglio di marcia in PDF usa la stampa del browser (`window.print()`), non una libreria PDF.
 - Il worker MapLibre va copiato in `public/` da `scripts/copy-vendor.mjs` (`npm run build`/`dev` lo fanno);

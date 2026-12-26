@@ -3,6 +3,76 @@ import type { SheetData } from './workbook';
 export type { SheetData, WorkbookData } from './workbook';
 import { splitCivico } from './norm.mjs';
 
+/** Normalizza una cella per confrontarla con le etichette di colonna (minuscole, senza accenti/punteggiatura). */
+function labelNorm(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+const HEADER_CELL_RE = [
+  /^(nome|cognome|nome e cognome|nominativo|bambino|bambina|bambini|alunno|alunna|alunni|studente|studentessa|minore|utente)( (andata|ritorno))?$/,
+  /^(via|indirizzo|strada|residenza)( (andata|ritorno))?$/,
+  /^(civico|numero|numero civico|n civico|n|num)( (andata|ritorno))?$/,
+  /^(cap|codice postale)( (andata|ritorno))?$/,
+  /^(comune|citta|localita|paese)( (andata|ritorno))?$/,
+  /^(usa|servizio|usufruisce|prende|prende il servizio|prend)( andata| ritorno)$/,
+  /^(andata|ritorno)$/,
+  /^(wc|carrozzina|carrozzine|disabilita|sedia a rotelle|wheelchair)$/,
+  /^colonna \d+$/,
+];
+
+export function isHeaderCell(cell: string): boolean {
+  const s = labelNorm(cell);
+  if (!s || /\d/.test(s)) return false;
+  if (/^(si|no|yes|y|n|true|false|vero|falso|x|ok)$/.test(s)) return false;
+  return HEADER_CELL_RE.some((re) => re.test(s));
+}
+
+function dataCellScore(cell: string): number {
+  const raw = cell.trim();
+  if (!raw) return 0;
+  if (isHeaderCell(raw)) return 0;
+  if (/\d/.test(raw)) return 2; // civico, data, numero…
+  const s = labelNorm(raw);
+  if (/^(si|no|yes|y|n|true|false|vero|falso|x|ok)$/.test(s)) return 2;
+  if (/^(via|viale|piazza|strada|corso|largo|vicolo|localita|frazione|borgo)\s+\S+/i.test(raw)) return 2;
+  if (/^[A-ZÀ-Ý][a-zà-ý'’-]+\s+[A-ZÀ-Ý][a-zà-ý'’-]+/.test(raw)) return 1; // nome e cognome
+  return 0;
+}
+
+/**
+ * Capisce se la prima riga è di intestazioni, già di dati, o in dubbio
+ * (nessuna cella che somigli a un titolo: es. «Rossi;Mario;Castello;Bazzano»).
+ */
+export function headerRowGuess(row: (string | number | boolean)[]): 'header' | 'data' | 'dubbio' {
+  const cells = row.map((c) => String(c ?? '').trim()).filter((c) => c !== '');
+  if (!cells.length) return 'data';
+  let headerHits = 0;
+  let dataScore = 0;
+  for (const c of cells) {
+    if (isHeaderCell(c)) headerHits++;
+    else dataScore += dataCellScore(c);
+  }
+  if (headerHits > 0 && dataScore === 0) return 'header';
+  if (dataScore > 0 && headerHits === 0) return 'data';
+  if (headerHits > 0 && dataScore > 0) return headerHits >= dataScore ? 'header' : 'data';
+  return 'dubbio';
+}
+
+/**
+ * Capisce se la prima riga è di intestazioni o già di dati (file senza intestazioni).
+ * In dubbio (nessuna cella riconosciuta) risponde false: la prima riga resta tra i dati
+ * e l'app chiede se contiene i titoli.
+ */
+export function looksLikeHeaderRow(row: (string | number | boolean)[]): boolean {
+  return headerRowGuess(row) === 'header';
+}
+
+
 export type FieldKey =
   | 'nome'
   | 'via'
@@ -198,4 +268,9 @@ export function validChildren(children: ChildRecord[]): ChildRecord[] {
 
 export function childrenErrors(children: ChildRecord[]): ChildRecord[] {
   return children.filter((c) => c.errors.length > 0);
+}
+
+/** Intestazioni da salvare in un preset: solo quelle riconosciute, le altre diventano «Colonna N». */
+export function presetHeaders(headers: string[]): string[] {
+  return headers.map((h, i) => (isHeaderCell(h) ? h.trim() : `Colonna ${i + 1}`));
 }

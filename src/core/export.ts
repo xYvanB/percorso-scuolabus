@@ -4,6 +4,7 @@ import type { Direction } from './types';
 import type { ScheduleResult } from './schedule';
 import type { DirResultsMap } from './print-types';
 import { fmtTime } from './format';
+import { kidsText, wcKidsText, type NameMode } from './names';
 import {
   isRecord,
   parseFakeStops,
@@ -99,11 +100,17 @@ export interface ExportInput {
   scenario: Scenario;
   results: DirResultsMap;
   regionName: string;
+  /** nomi completi, solo iniziali o solo numero di bambini (default: completi) */
+  nameMode?: NameMode;
+  /** mostra ♿ accanto ai bambini in carrozzina (default: sì) */
+  showWc?: boolean;
 }
 
 /** Costruisce il workbook Excel: un foglio per veicolo e direzione + riepilogo + non serviti. */
 export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
   const { scenario, results, regionName } = input;
+  const nameMode: NameMode = input.nameMode ?? 'full';
+  const showWc = input.showWc ?? true;
   const wb = XLSX.utils.book_new();
   const used = new Set<string>();
   const dateStr = new Date().toLocaleString('it-IT');
@@ -151,8 +158,8 @@ export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
           s.order,
           fmtTime(s.arriveMin),
           s.label,
-          s.kids.map((k) => k.nome).join(', '),
-          s.kids.filter((k) => k.wc).map((k) => k.nome).join(', '),
+          kidsText(s.kids, nameMode, showWc),
+          wcKidsText(s.kids, nameMode, showWc),
           +(s.legDistM / 1000).toFixed(2),
           +(s.legTimeSec / 60).toFixed(1),
           +(s.rideSec / 60).toFixed(1),
@@ -165,7 +172,7 @@ export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
       XLSX.utils.book_append_sheet(wb, ws, sheetName(`${dir === 'andata' ? 'Andata' : 'Ritorno'} ${r.vehicleName}`, used));
     }
     for (const u of dr.sched.unserved) {
-      unserved.push([dir, u.label, u.kids.map((k) => k.nome).join(', '), u.reason]);
+      unserved.push([dir, u.label, kidsText(u.kids, nameMode, showWc), u.reason]);
     }
   }
 

@@ -54,6 +54,24 @@ export interface FakeStop {
 /** bbox nel formato del manifest: [minLon, minLat, maxLon, maxLat] */
 export type BBox = [number, number, number, number];
 
+/** Tetti agli scenari importati: evitano file enormi che bloccherebbero il browser. */
+export const MAX_KIDS = 3000;
+export const MAX_STOPS = 3000;
+export const MAX_VEHICLES = 50;
+export const MAX_FAKE_STOPS = 500;
+export const MAX_STRING = 300;
+/** Limite di dimensione per i file importati (Excel/CSV e scenari JSON). */
+export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
+function checkCount(arr: unknown[], max: number, what: string): void {
+  if (arr.length > max) throw new Error(`${what}: troppi elementi (${arr.length}, massimo ${max})`);
+}
+
+function checkLen(s: string, max: number, msg: string): string {
+  if (s.length > max) throw new Error(`${msg}: testo troppo lungo (massimo ${max} caratteri)`);
+  return s;
+}
+
 export function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v);
 }
@@ -78,12 +96,12 @@ function numRange(v: unknown, min: number, max: number, msg: string): number {
 function str(v: unknown, fallback: string, msg: string): string {
   if (v === undefined || v === null) return fallback;
   if (typeof v !== 'string') throw new Error(msg);
-  return v;
+  return checkLen(v, MAX_STRING, msg);
 }
 
 function requiredStr(v: unknown, msg: string): string {
   if (typeof v !== 'string' || !v.trim()) throw new Error(msg);
-  return v.trim();
+  return checkLen(v.trim(), MAX_STRING, msg);
 }
 
 function bool(v: unknown, fallback: boolean, msg: string): boolean {
@@ -118,6 +136,7 @@ export function parseSchool(raw: unknown, bbox?: BBox, areaName?: string): Schoo
 
 export function parseVehicles(raw: unknown, bbox?: BBox, areaName?: string): Vehicle[] {
   if (!Array.isArray(raw) || !raw.length) throw new Error('veicoli mancanti');
+  checkCount(raw, MAX_VEHICLES, 'veicoli');
   const seen = new Set<string>();
   return raw.map((item, i) => {
     const where = `veicolo ${i + 1}`;
@@ -199,6 +218,7 @@ export function parseLocks(raw: unknown): Record<Direction, Record<string, strin
 
 export function parseStops(raw: unknown, bbox?: BBox, areaName?: string): ScenarioStop[] {
   if (!Array.isArray(raw)) throw new Error('elenco tappe mancante');
+  checkCount(raw, MAX_STOPS, 'tappe');
   return raw.map((item, i) => {
     const where = `tappa ${i + 1}`;
     if (!isRecord(item)) throw new Error(`${where}: formato non valido`);
@@ -226,6 +246,7 @@ export function parseStops(raw: unknown, bbox?: BBox, areaName?: string): Scenar
 export function parseFakeStops(raw: unknown, bbox?: BBox, areaName?: string): FakeStop[] {
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw)) throw new Error('tappe finte: formato non valido');
+  checkCount(raw, MAX_FAKE_STOPS, 'tappe finte');
   const seen = new Set<string>();
   return raw.map((item, i) => {
     const where = `tappa finta ${i + 1}`;
@@ -244,6 +265,7 @@ export function parseFakeStops(raw: unknown, bbox?: BBox, areaName?: string): Fa
 
 export function parseKids(raw: unknown): ScenarioKid[] {
   if (!Array.isArray(raw)) throw new Error('elenco bambini mancante');
+  checkCount(raw, MAX_KIDS, 'bambini');
   return raw.map((item, i) => {
     const where = `bambino ${i + 1}`;
     if (!isRecord(item)) throw new Error(`${where}: formato non valido`);

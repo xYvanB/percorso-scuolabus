@@ -12,8 +12,9 @@ test('tutte le pagine: zero richieste esterne, CSP presente, nessun errore conso
     expect(csp, `CSP in ${path}`).toBeTruthy();
     expect(csp).toContain("default-src 'self'");
     expect(csp).toContain("img-src 'self' data: blob:");
-    expect(csp).toContain("style-src 'self' 'unsafe-inline'");
-    expect(csp).toContain("worker-src 'self' blob:");
+    expect(csp).toContain("style-src-attr 'unsafe-inline'");
+    expect(csp).toContain("worker-src 'self';");
+    expect(csp).not.toContain("worker-src 'self' blob:");
     expect(csp).toContain("connect-src 'self'");
     expect(csp).toContain("base-uri 'none'");
     expect(csp).toContain("object-src 'none'");

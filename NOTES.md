@@ -435,3 +435,42 @@ Tre segnalazioni dell'utente, tutte chiuse con verifica in browser (dev + build 
   contava sullo scroll lasciato dalla fase 1; con il ritorno in cima il centro mappa finiva sotto la piega).
   Verifica finale: `tsc --noEmit` pulito, vitest **72/72**, Playwright **12/12** su `npm run build` + `astro preview`
   (spento l'`astro dev` rimasto sulla 4321: in dev la CSP non c'è e `site.spec.ts` fallirebbe).
+
+## Giro sicurezza/privacy 2026-12-26 (da-correggere 10–14, da-implementare 18–25)
+
+- **10 · prima riga dubbia**: `headerRowGuess`/`isHeaderCell` spostati in `importer.ts` (workbook li ri-esporta);
+  in dubbio la prima riga resta tra i dati e in fase Importa compare «La prima riga contiene i titoli?» (Sì/No →
+  `readWorkbook(..., { headers })` con l'`ArrayBuffer` tenuto in `importSourceRef`). `presetHeaders()` mette
+  «Colonna N» al posto delle intestazioni non riconosciute: niente nomi in `scuolabus.mappings`.
+- **11 · scenario in cache**: `loadScenarioFile` → `applyScenarioText`; `key = geoKey(via, civico, comune)`
+  ricalcolata (quella del file si ignora), conferma unica se ci sono coordinate nuove o diverse; se si rifiuta,
+  le coordinate valgono solo per il lavoro aperto (`writeCache=false`).
+- **12 · limiti**: `MAX_FILE_BYTES` 5 MB (Excel/CSV e scenari), `sheetRows` + range clampato a 5000×200 in
+  `readWorkbook` (prima `sheet_to_json` espandeva A1:XFD2000 → 11 s), righe con celle in coda tagliate,
+  `Math.max(...)` sostituito da un ciclo, `!fullref`/conteggio a-capo per il flag `truncated`; tetti in
+  `validate.ts` (bambini/tappe 3000, veicoli 50, tappe finte 500, stringhe 300).
+- **13 · .gitignore**: `scenario-scuolabus-*.json`, `percorso-scuolabus-*.xlsx`, `.env*` (tranne `.env.example`).
+- **14 · audit**: `overrides` in `package.json` (`css-select` 7.0.0, `domutils` 4.1.2, `css-what` 8.1.0) →
+  `npm audit` 0 vulnerabilità, build e test verdi.
+- **18 · header**: `public/_headers` con `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy`
+  (camera/microfono/geolocalizzazione) e HSTS oltre a `frame-ancestors`/`X-Frame-Options`.
+- **19 · cache**: `scuolabus.geocache` diventa `{v:2, exp, e}`; scade il 1º settembre (`cacheExpiry`), il formato
+  vecchio viene buttato, `runGeocode` non salva più i match automatici (solo candidato/ricerca/segnaposto),
+  casella «Ricorda le correzioni su questo computer» (`scuolabus.remember`).
+- **20 · scenario cifrato**: `src/core/crypto.ts` (PBKDF2-SHA-256 310 000 + AES-GCM, salt 16 B, IV 12 B, envelope
+  `formato: 'scuolabus-cifrato'`, `versione: 2`). In fase 4 `<details>` password per il salvataggio; in fase 1
+  pannello password per aprirlo (password sbagliata → errore chiaro).
+- **21 · stampa/Excel**: `src/core/names.ts` (`kidsText`/`wcKidsText`, `initials`); select «Nomi su foglio di
+  marcia ed Excel» (completi/iniziali/conteggio) + casella ♿; `confirmMinors()` prima di stampa/Excel con i nomi
+  completi.
+- **22 · CI**: `.github/workflows/ci.yml` (`npm ci`, `tsc`, `vitest`, `npm audit --omit=dev --audit-level=high`,
+  permessi `contents: read`) e `.github/dependabot.yml` (npm settimanale, xlsx escluso, actions mensile).
+- **23 · conferma** su «Cancella tutti i dati locali».
+- **24 · integrità**: `build.mjs` scrive `addrSha256`/`mapSha256` in `regions.json`; `scripts/verify-data.mjs`
+  (`npm run data:verify`, `--write`) e test unit che confronta i file locali; `dataUrl()` solo percorsi relativi.
+- **25 · CSP**: `worker-src 'self'` (tolto `blob:`), `style-src 'self'` + hash di Astro e
+  `style-src-attr 'unsafe-inline'` via `{ resource: "'unsafe-inline'", kind: 'attribute' }`.
+- **Test**: `hardening.test.ts` (prima riga, limiti, crypto, nomi, dataUrl, SHA dataset), `storage.test.ts`
+  (scadenza/remember), `hardening.spec.ts` (domanda prima riga + preset, scenario chiave/conferma, password +
+  stampa conteggi); aggiornati `flow.spec.ts` (cache vuota finché non c'è una correzione manuale) e `site.spec.ts`
+  (nuova CSP). Verifica finale: `tsc --noEmit` pulito, vitest **85/85**, Playwright **15/15**, build 12 pagine.

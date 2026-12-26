@@ -73,8 +73,9 @@ Cosa fa, in ordine:
    (`content='addr'`, `content_rowid='id'`) con trigger `addr_ai/ad/au`, indici su `(street_norm,num)` e `city`,
    `ANALYZE; VACUUM;`;
 8. scrive anche `addr-<id>.sqlite.gz` (gzip -9: 0,51 MB → 0,16 MB) e `regions.json` con
-   `{ id, nome, bbox, addr, map, minzoom, maxzoom, build, civici, quotaVia }`; `addr` punta al `.gz`
-   (il browser lo decomprime con `DecompressionStream`, saltando se il server l'ha già decompresso).
+   `{ id, nome, bbox, addr, map, minzoom, maxzoom, build, civici, quotaVia, addrSha256, mapSha256 }`; `addr`
+   punta al `.gz` (il browser lo decomprime con `DecompressionStream`, saltando se il server l'ha già decompresso)
+   e le due impronte SHA-256 si controllano con `npm run data:verify` (o `--write` per riscriverle).
 
 Output Neviano (2026-12-25): **4 185 civici**, 3 381 con via nota (80,8%), 30 località/frazioni, SQLite 0,54 MB
 (gz 0,17 MB), PMTiles 4,85 MB. Output Traversetolo: **12 127 civici**, 86,2% con via, SQLite 1,47 MB (gz 0,44 MB),

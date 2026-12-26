@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
+import crypto from 'node:crypto';
 import Database from 'better-sqlite3';
 import { PMTiles, FileSource } from 'pmtiles';
 import { PbfReader } from 'pbf';
@@ -517,6 +518,7 @@ if (fs.existsSync(manifestPath)) {
     manifest = { regioni: [] };
   }
 }
+const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const entry = {
   id,
   nome,
@@ -528,6 +530,8 @@ const entry = {
   build: buildDate,
   civici: rows.length,
   quotaVia: +quotaVia.toFixed(4),
+  addrSha256: sha256(gzPath),
+  mapSha256: sha256(path.join(outDir, mapName)),
 };
 const idx = manifest.regioni.findIndex((r) => r.id === id);
 if (idx >= 0) manifest.regioni[idx] = entry;

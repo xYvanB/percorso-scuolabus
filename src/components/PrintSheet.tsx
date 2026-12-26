@@ -3,16 +3,21 @@ import { createPortal } from 'react-dom';
 import type { Scenario } from '../core/export';
 import type { DirResultsMap } from '../core/print-types';
 import { fmtDur, fmtKm, fmtTime } from '../core/format';
+import { kidsText, type NameMode } from '../core/names';
 
 export interface PrintSheetProps {
   scenario: Scenario;
   results: DirResultsMap;
   regionName: string;
   mapImage: string | null;
+  /** nomi completi, solo iniziali o solo numero di bambini */
+  nameMode?: NameMode;
+  /** mostra ♿ accanto ai bambini in carrozzina */
+  showWc?: boolean;
 }
 
 /** Foglio di marcia stampabile: portale dentro #print-root (vedi PrintSheet.astro + print.css). */
-export default function PrintSheet({ scenario, results, regionName, mapImage }: PrintSheetProps) {
+export default function PrintSheet({ scenario, results, regionName, mapImage, nameMode = 'full', showWc = true }: PrintSheetProps) {
   const [root, setRoot] = useState<HTMLElement | null>(null);
   useEffect(() => {
     setRoot(document.getElementById('print-root'));
@@ -75,9 +80,7 @@ export default function PrintSheet({ scenario, results, regionName, mapImage }: 
                         <td>{s.order}</td>
                         <td>{fmtTime(s.arriveMin)}</td>
                         <td>{s.label}</td>
-                        <td>
-                          {s.kids.map((k) => `${k.nome}${k.wc ? ' ♿' : ''}`).join(', ')}
-                        </td>
+                        <td>{kidsText(s.kids, nameMode, showWc)}</td>
                         <td>{Math.round(s.rideSec / 60)}′</td>
                         <td className="print-sign" />
                       </tr>

@@ -4,6 +4,7 @@ import {
   autoDetectMapping,
   buildChildren,
   childrenErrors,
+  presetHeaders,
   previewRows,
   validChildren,
   type ChildRecord,
@@ -59,12 +60,15 @@ import {
   loadConfig,
   loadGeocache,
   loadMappingPresets,
+  rememberCorrections,
   removeGeocacheEntry,
   saveConfig,
   saveGeocacheEntry,
   saveMappingPreset,
+  setRememberCorrections,
 } from '../core/storage';
-import { isRecord, parseParams, parseSchool, parseVehicles } from '../core/validate';
+import { isRecord, MAX_FILE_BYTES, parseParams, parseSchool, parseVehicles } from '../core/validate';
+import type { NameMode } from '../core/names';
 import { chunkLoadErrorMessage, installChunkReload, isChunkLoadError } from '../core/chunks';
 import type { MapMarker } from './MapView';
 
@@ -250,6 +254,16 @@ export default function App() {
   const [mapSuggestions, setMapSuggestions] = useState<GeoSuggestion[]>([]);
   const [mapSearchEmpty, setMapSearchEmpty] = useState(false);
   const [searchPoint, setSearchPoint] = useState<{ lat: number; lon: number } | null>(null);
+  /** come è stata letta la prima riga del file: automatico, titoli o dati */
+  const [headerMode, setHeaderMode] = useState<'auto' | 'yes' | 'no'>('auto');
+  /** preferenza «ricorda le correzioni su questo computer» (cache geocache) */
+  const [remember, setRemember] = useState(true);
+  /** password per salvare uno scenario cifrato / aprirne uno cifrato */
+  const [scenarioPassword, setScenarioPassword] = useState('');
+  const [pendingEncrypted, setPendingEncrypted] = useState<{ name: string; text: string } | null>(null);
+  /** come scrivere i nomi su foglio di marcia ed Excel */
+  const [nameMode, setNameMode] = useState<NameMode>('full');
+  const [showWc, setShowWc] = useState(true);
 
   const geocoderRef = useRef<{ key: string; geo: GeoIndex } | null>(null);
   const geocoderPromiseRef = useRef<{ key: string; promise: Promise<GeoIndex> } | null>(null);
@@ -262,6 +276,7 @@ export default function App() {
   const mapCardRef = useRef<HTMLElement | null>(null);
   const restoredRef = useRef(false);
   const lastConfigJsonRef = useRef('');
+  const importSourceRef = useRef<{ data: ArrayBuffer; name: string } | null>(null);
 
   useEffect(() => {
     return () => {
@@ -275,6 +290,7 @@ export default function App() {
     // rimuove il fallback statico della pagina (LCP immediato)
     document.getElementById('app-fallback')?.remove();
     clearLegacyLocalData();
+    setRemember(rememberCorrections());
     loadRegions()
       .then((r) => {
         setRegions(r);
@@ -359,6 +375,8 @@ export default function App() {
   }, [mapUrls]);
 
   const sheet: SheetData | null = workbook?.sheets[sheetIdx] ?? null;
+  /** prima riga non riconosciuta: chiediamo se sono titoli (solo finché non si è risposto) */
+  const ambiguousHeader = !!sheet && headerMode === 'auto' && sheet.firstRowGuess === 'dubbio';
 
   // ricalcola i bambini quando cambiano foglio o mappatura
   useEffect(() => {
@@ -480,7 +498,6 @@ export default function App() {
             const res = geo.find({ street: a.via, num: a.civico, city: a.comune, cap: a.cap });
             const best = res.best;
             if (res.status === 'found' && best) {
-              saveGeocacheEntry(a.key, best.lat, best.lon);
               computed[a.key] = {
                 status: 'found',
                 conf: res.conf,
@@ -556,33 +573,59 @@ export default function App() {
   }
 
   // ---- import file ----
+  async function readIntoWorkbook(buf: ArrayBuffer, name: string, headers: 'auto' | 'yes' | 'no') {
+    const { readWorkbook } = await import('../core/workbook');
+    const wb = readWorkbook(buf, name, { headers });
+    if (!wb.sheets.length || !wb.sheets[0].headers.length) {
+      setImportError('Il file non contiene righe con intestazioni.');
+      return;
+    }
+    setHeaderMode(headers);
+    setWorkbook(wb);
+    setSheetIdx(0);
+    const auto = autoDetectMapping(wb.sheets[0].headers);
+    setMapping(auto);
+    setGeoMap({});
+    setEditQueries({});
+    setEditOpen({});
+    setManualKids([]);
+    setManualError('');
+    setDirResults({});
+    setLocks({ andata: {}, ritorno: {} });
+    setNotice(
+      wb.truncated
+        ? `File molto grande: lette solo le prime ${5000} righe e ${200} colonne di ogni foglio.`
+        : '',
+    );
+  }
+
   async function onFile(file: File | null | undefined) {
     if (!file) return;
     setImportError('');
     setError('');
+    if (file.size > MAX_FILE_BYTES) {
+      setImportError(
+        `File troppo grande (${(file.size / 1048576).toFixed(1)} MB): massimo ${MAX_FILE_BYTES / 1048576} MB.`,
+      );
+      return;
+    }
     try {
       const buf = await file.arrayBuffer();
-      const { readWorkbook } = await import('../core/workbook');
-      const wb = readWorkbook(buf, file.name);
-      if (!wb.sheets.length || !wb.sheets[0].headers.length) {
-        setImportError('Il file non contiene righe con intestazioni.');
-        return;
-      }
-      setWorkbook(wb);
-      setSheetIdx(0);
-      const auto = autoDetectMapping(wb.sheets[0].headers);
-      setMapping(auto);
-      setGeoMap({});
-      setEditQueries({});
-      setEditOpen({});
-      setManualKids([]);
-      setManualError('');
-      setDirResults({});
-      setLocks({ andata: {}, ritorno: {} });
-      setNotice('');
+      importSourceRef.current = { data: buf, name: file.name };
+      await readIntoWorkbook(buf, file.name, 'auto');
     } catch (e) {
       setImportError(isChunkLoadError(e) ? chunkLoadErrorMessage('lettura file') : `Lettura fallita: ${(e as Error).message || e}`);
     }
+  }
+
+  /** Risposta alla domanda «la prima riga contiene i titoli?»: rilegge il file con la scelta fatta. */
+  function answerFirstRow(titles: boolean) {
+    const src = importSourceRef.current;
+    if (!src) return;
+    setImportError('');
+    void readIntoWorkbook(src.data, src.name, titles ? 'yes' : 'no').catch((e) =>
+      setImportError(`Lettura fallita: ${(e as Error).message || e}`),
+    );
   }
 
   function selectSheet(i: number) {
@@ -594,7 +637,8 @@ export default function App() {
 
   function savePreset() {
     if (!sheet || !presetName.trim()) return;
-    const all = saveMappingPreset(presetName.trim(), sheet.headers, mapping);
+    // solo le intestazioni riconosciute finiscono nel preset: il resto diventa «Colonna N»
+    const all = saveMappingPreset(presetName.trim(), presetHeaders(sheet.headers), mapping);
     setPresets(all);
     setPresetName('');
     setNotice(`Preset «${presetName.trim()}» salvato.`);
@@ -1348,18 +1392,24 @@ export default function App() {
     try {
       const { downloadText, scenarioJson } = await import('../core/export');
       const sc = currentScenario();
-      downloadText(`scenario-scuolabus-${new Date().toISOString().slice(0, 10)}.json`, scenarioJson(sc), 'application/json');
-      setNotice('Scenario JSON scaricato.');
+      let out = scenarioJson(sc);
+      const pwd = scenarioPassword.trim();
+      let encrypted = false;
+      if (pwd) {
+        const { encryptScenarioText } = await import('../core/crypto');
+        out = await encryptScenarioText(out, pwd);
+        encrypted = true;
+      }
+      downloadText(`scenario-scuolabus-${new Date().toISOString().slice(0, 10)}.json`, out, 'application/json');
+      setScenarioPassword('');
+      setNotice(encrypted ? 'Scenario JSON cifrato scaricato: senza password non si apre.' : 'Scenario JSON scaricato.');
     } catch (e) {
       setError(isChunkLoadError(e) ? chunkLoadErrorMessage('salvataggio scenario') : `Salvataggio non riuscito: ${(e as Error).message || e}`);
     }
   }
 
-  async function loadScenarioFile(file: File | null | undefined) {
-    if (!file) return;
-    setError('');
+  async function applyScenarioText(text: string) {
     try {
-      const text = await file.text();
       let regionHints: string[] = [];
       try {
         const raw = JSON.parse(text) as unknown;
@@ -1375,27 +1425,34 @@ export default function App() {
         : selectedRegions;
       if (regionHints.length && !targetRegions.length) throw new Error(`area «${regionHints[0]}» non disponibile`);
       const { parseScenario } = await import('../core/export');
-      const sc = parseScenario(
+      const parsed = parseScenario(
         text,
         targetRegions.length
           ? { bbox: unionBbox(targetRegions), areaName: targetRegions.map((r) => r.nome).join(' + ') }
           : undefined,
       );
-      // la geocache salvata non viene sovrascritta in silenzio
+      // la chiave si ricalcola dall'indirizzo: quello che c'è nel file non entra in cache così com'è
+      const stops = parsed.stops.map((st) => ({ ...st, key: geoKey(st.via, st.civico, st.comune) }));
+      const sc = { ...parsed, stops };
+      // la geocache salvata non viene sovrascritta in silenzio, e le coordinate nuove si chiedono
       const cache = loadGeocache();
       let conflicts = 0;
-      for (const s of sc.stops) {
-        if (s.lat == null || s.lon == null) continue;
-        const old = cache[s.key];
-        if (old && (Math.abs(old[0] - s.lat) > 1e-6 || Math.abs(old[1] - s.lon) > 1e-6)) conflicts++;
+      let fresh = 0;
+      let withCoords = 0;
+      for (const st of stops) {
+        if (st.lat == null || st.lon == null) continue;
+        withCoords++;
+        const old = cache[st.key];
+        if (!old) fresh++;
+        else if (Math.abs(old[0] - st.lat) > 1e-6 || Math.abs(old[1] - st.lon) > 1e-6) conflicts++;
       }
-      if (conflicts > 0) {
-        const msg = `Lo scenario contiene ${conflicts} indirizzi con coordinate diverse dalla cache salvata. Sovrascrivere le correzioni in cache?`;
-        const ok = typeof window !== 'undefined' && typeof window.confirm === 'function' ? window.confirm(msg) : false;
-        if (!ok) {
-          setNotice('Caricamento scenario annullato: la cache indirizzi non è stata modificata.');
-          return;
-        }
+      let writeCache = true;
+      if (conflicts > 0 || fresh > 0) {
+        const parts: string[] = [];
+        if (conflicts) parts.push(`${conflicts} diverse da quelle già salvate`);
+        if (fresh) parts.push(`${fresh} nuove`);
+        const msg = `Lo scenario contiene ${withCoords} indirizzi con coordinate (${parts.join(', ')}). Salvarle nella cache di questo browser?`;
+        writeCache = typeof window !== 'undefined' && typeof window.confirm === 'function' ? window.confirm(msg) : false;
       }
       if (sc.regionIds?.length) setRegionIds(sc.regionIds.filter((id) => regions.some((r) => r.id === id)));
       else if (sc.regionId) setRegionIds([sc.regionId]);
@@ -1406,16 +1463,16 @@ export default function App() {
       setFakeStops(sc.fakeStops || []);
       setManualKids([]);
       const nextMap: Record<string, GeoState> = {};
-      for (const s of sc.stops) {
-        if (s.lat != null && s.lon != null) {
-          saveGeocacheEntry(s.key, s.lat, s.lon);
-          nextMap[s.key] = {
+      for (const st of stops) {
+        if (st.lat != null && st.lon != null) {
+          if (writeCache) saveGeocacheEntry(st.key, st.lat, st.lon);
+          nextMap[st.key] = {
             status: 'confermato',
             conf: 1,
-            best: { id: -1, street: s.via, num: s.civico, cap: s.cap, city: s.comune, lat: s.lat, lon: s.lon, conf: 1 },
+            best: { id: -1, street: st.via, num: st.civico, cap: st.cap, city: st.comune, lat: st.lat, lon: st.lon, conf: 1 },
             candidates: [],
-            lat: s.lat,
-            lon: s.lon,
+            lat: st.lat,
+            lon: st.lon,
           };
         }
       }
@@ -1441,13 +1498,57 @@ export default function App() {
       );
       setWorkbook(null);
       setDirResults({});
-      setNotice('Scenario caricato: premi «Calcola percorsi».');
+      setNotice(
+        writeCache
+          ? 'Scenario caricato: premi «Calcola percorsi».'
+          : 'Scenario caricato (coordinate non salvate in cache): premi «Calcola percorsi».',
+      );
     } catch (e) {
       setError(
         isChunkLoadError(e)
           ? chunkLoadErrorMessage('caricamento scenario')
           : `Scenario non valido: ${(e as Error).message || e}`,
       );
+    }
+  }
+
+  async function loadScenarioFile(file: File | null | undefined) {
+    if (!file) return;
+    setError('');
+    setImportError('');
+    if (file.size > MAX_FILE_BYTES) {
+      setError(`Scenario troppo grande (${(file.size / 1048576).toFixed(1)} MB): massimo ${MAX_FILE_BYTES / 1048576} MB.`);
+      return;
+    }
+    try {
+      const text = await file.text();
+      const { scenarioTextIsEncrypted } = await import('../core/crypto');
+      if (scenarioTextIsEncrypted(text)) {
+        setPendingEncrypted({ name: file.name, text });
+        setScenarioPassword('');
+        return;
+      }
+      await applyScenarioText(text);
+    } catch (e) {
+      setError(
+        isChunkLoadError(e)
+          ? chunkLoadErrorMessage('caricamento scenario')
+          : `Scenario non valido: ${(e as Error).message || e}`,
+      );
+    }
+  }
+
+  async function openEncryptedScenario() {
+    if (!pendingEncrypted) return;
+    setError('');
+    try {
+      const { decryptScenarioText } = await import('../core/crypto');
+      const plain = await decryptScenarioText(pendingEncrypted.text, scenarioPassword);
+      setPendingEncrypted(null);
+      setScenarioPassword('');
+      await applyScenarioText(plain);
+    } catch (e) {
+      setError(`Scenario non apribile: ${(e as Error).message || e}`);
     }
   }
 
@@ -1509,7 +1610,15 @@ export default function App() {
     }
   }
 
+  /** Avviso prima di esportare: solo se il foglio contiene i nomi completi. */
+  function confirmMinors(): boolean {
+    if (nameMode !== 'full') return true;
+    if (typeof window === 'undefined' || typeof window.confirm !== 'function') return true;
+    return window.confirm('Il foglio contiene nomi e indirizzi di minori. Continuare?');
+  }
+
   async function openPrint() {
+    if (!confirmMinors()) return;
     // aspetta che la mappa abbia finito di caricare i tile (max 2 s) per avere lo screenshot
     const m = mapRef.current;
     if (m && !m.loaded()) {
@@ -1527,12 +1636,15 @@ export default function App() {
   }
 
   async function doExportExcel() {
+    if (!confirmMinors()) return;
     try {
       const { exportExcel } = await import('../core/export');
       exportExcel({
         scenario: buildPrint(),
         results: dirResults,
         regionName: selectedRegions.map((r) => r.nome).join(' + '),
+        nameMode,
+        showWc,
       });
       setNotice('Excel scaricato.');
     } catch (e) {
@@ -1646,6 +1758,60 @@ export default function App() {
               </div>
             </div>
             {importError && <p className="badge err" role="alert">{importError}</p>}
+            {ambiguousHeader && (
+              <div className="first-row-question" role="group" aria-label="Prima riga del foglio">
+                <p className="small">
+                  La prima riga del foglio non sembra un’intestazione. <strong>Contiene i titoli delle colonne?</strong>
+                </p>
+                <div className="row" style={{ gap: 4 }}>
+                  <button type="button" className="btn secondary small" onClick={() => answerFirstRow(true)}>
+                    Sì, sono titoli
+                  </button>
+                  <button type="button" className="btn secondary small" onClick={() => answerFirstRow(false)}>
+                    No, è già un bambino
+                  </button>
+                </div>
+                <p className="small muted">
+                  Finché non rispondi la prima riga resta tra i bambini e le colonne si chiamano «Colonna 1», «Colonna 2», …
+                </p>
+              </div>
+            )}
+            {pendingEncrypted && (
+              <div className="encrypted-panel">
+                <h3>Scenario protetto da password</h3>
+                <p className="small">«{pendingEncrypted.name}» è cifrato: inserisci la password per aprirlo.</p>
+                <div className="row" style={{ gap: 4 }}>
+                  <div className="field">
+                    <label htmlFor="scenario-open-password">Password</label>
+                    <input
+                      id="scenario-open-password"
+                      type="password"
+                      value={scenarioPassword}
+                      onChange={(e) => setScenarioPassword(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void openEncryptedScenario();
+                        }
+                      }}
+                    />
+                  </div>
+                  <button type="button" className="btn" onClick={() => void openEncryptedScenario()}>
+                    Apri scenario
+                  </button>
+                  <button
+                    type="button"
+                    className="btn secondary small"
+                    onClick={() => {
+                      setPendingEncrypted(null);
+                      setScenarioPassword('');
+                    }}
+                  >
+                    Annulla
+                  </button>
+                </div>
+              </div>
+            )}
             <p className="small">
               File di prova:{' '}
               <a href={dataUrl('data/mock-bambini.xlsx')} download>
@@ -1669,7 +1835,17 @@ export default function App() {
               in cache; la cache di geocoding contiene solo indirizzo normalizzato → coordinate.
             </p>
             <div className="row" style={{ marginTop: 10 }}>
-              <button type="button" className="btn danger small" onClick={clearAllLocal}>
+              <button
+                type="button"
+                className="btn danger small"
+                onClick={() => {
+                  const ok =
+                    typeof window === 'undefined' || typeof window.confirm !== 'function'
+                      ? true
+                      : window.confirm('Cancellare configurazione, preset e correzioni salvate in questo browser?');
+                  if (ok) clearAllLocal();
+                }}
+              >
                 Cancella tutti i dati locali
               </button>
               <span className="small muted">Rimuove configurazione, preset e cache indirizzi da questo browser.</span>
@@ -2136,6 +2312,24 @@ export default function App() {
                 >
                   Svuota cache correzioni
                 </button>
+                <label className="check small">
+                  <input
+                    type="checkbox"
+                    checked={remember}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      setRemember(on);
+                      setRememberCorrections(on);
+                      if (!on) clearGeocache();
+                      setNotice(
+                        on
+                          ? 'Le correzioni scelte o confermate restano su questo computer fino al 1º settembre.'
+                          : 'Cache correzioni spenta: nulla viene ricordato su questo computer.',
+                      );
+                    }}
+                  />
+                  Ricorda le correzioni su questo computer (scadenza 1º settembre)
+                </label>
                 <span className="small muted">{pendingAddresses.length} ancora da risolvere</span>
               </div>
             </section>
@@ -2725,6 +2919,36 @@ export default function App() {
                     Salva scenario JSON
                   </button>
                 </div>
+                <div className="row" style={{ marginTop: 8, gap: 10 }}>
+                  <div className="field">
+                    <label htmlFor="name-mode">Nomi su foglio di marcia ed Excel</label>
+                    <select id="name-mode" value={nameMode} onChange={(e) => setNameMode(e.target.value as NameMode)}>
+                      <option value="full">Completi</option>
+                      <option value="initials">Solo iniziali</option>
+                      <option value="count">Solo numero di bambini</option>
+                    </select>
+                  </div>
+                  <label className="check small">
+                    <input id="show-wc" type="checkbox" checked={showWc} onChange={(e) => setShowWc(e.target.checked)} />{' '}
+                    ♿ carrozzine sul foglio
+                  </label>
+                </div>
+                <details className="scenario-password">
+                  <summary className="small">Proteggi lo scenario con password</summary>
+                  <div className="field">
+                    <label htmlFor="scenario-password">Password (vuota = file in chiaro)</label>
+                    <input
+                      id="scenario-password"
+                      type="password"
+                      value={scenarioPassword}
+                      onChange={(e) => setScenarioPassword(e.target.value)}
+                    />
+                  </div>
+                  <p className="small muted">
+                    Cifratura AES-GCM con chiave PBKDF2 nel browser, nessun server. <strong>Senza password il file non si
+                    recupera.</strong>
+                  </p>
+                </details>
               </>
             )}
           </section>
@@ -2906,6 +3130,8 @@ export default function App() {
           results={dirResults}
           regionName={region?.nome || ''}
           mapImage={mapImage}
+          nameMode={nameMode}
+          showWc={showWc}
         />
       )}
     </div>
