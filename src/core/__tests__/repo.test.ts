@@ -81,7 +81,7 @@ describe('igiene del repository', () => {
       'data-build/build.mjs',
       'data-build/README.md',
       'LICENSE',
-      'LICENSE.it',
+      'EUPL-1.2-IT.txt',
       'NOTICE',
       'README.md',
       'CONTRIBUTING.md',
@@ -95,13 +95,13 @@ describe('igiene del repository', () => {
     }
   });
 
-  it('licenza EUPL-1.2 coerente: LICENSE, LICENSE.it e pagina /licenze', () => {
+  it('licenza EUPL-1.2 coerente: LICENSE, EUPL-1.2-IT.txt e pagina /licenze', () => {
     const en = fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8');
     expect(en).toContain('EUROPEAN UNION PUBLIC LICENCE v. 1.2');
     expect(en).toContain('Copyright (C) 2026 Yvan');
-    const it = fs.readFileSync(path.join(ROOT, 'LICENSE.it'), 'utf8');
+    const it = fs.readFileSync(path.join(ROOT, 'EUPL-1.2-IT.txt'), 'utf8');
     expect(it).toContain("LICENZA PUBBLICA DELL'UNIONE EUROPEA v. 1.2");
-    // la copia servita dal sito deve restare identica a LICENSE.it
+    // la copia servita dal sito deve restare identica a EUPL-1.2-IT.txt
     expect(fs.readFileSync(path.join(ROOT, 'public/licenses/EUPL-1.2-IT.txt'), 'utf8')).toBe(it);
   });
 

@@ -524,7 +524,7 @@ Obiettivo: repo presentabile come pubblico, licenza **EUPL-1.2** (scelta da Yvan
 testo ufficiale in italiano, familiare alla PA).
 
 - **Licenza**: `LICENSE` = avviso «Licensed under the EUPL» + testo ufficiale inglese (EUPL v1.2);
-  `LICENSE.it` = versione ufficiale italiana («Concesso in licenza a norma dell'EUPL»), copia identica servita in
+  `EUPL-1.2-IT.txt` = versione ufficiale italiana («Concesso in licenza a norma dell'EUPL»), copia identica servita in
   `public/licenses/EUPL-1.2-IT.txt` (un test in `repo.test.ts` la confronta). `package.json` → `EUPL-1.2`.
   `NOTICE` riscritto: codice EUPL · dataset ODbL (non EUPL: «chi li ripubblica» lo deve sapere) · librerie con
   versione e file · font OFL. Piede del sito: «Licenza EUPL-1.2 · dati e mappa ODbL».
@@ -532,7 +532,7 @@ testo ufficiale in italiano, familiare alla PA).
   pbf/vector-tile/Protomaps basemaps, MIT sql.js e React, Apache-2.0 SheetJS) + pagina **`/licenze/`**
   (`src/pages/licenze.astro`) che li linka; `site.spec.ts` controlla anche `/licenze/`, `/docs/dati/`,
   `/dati/traversetolo/` (zero richieste esterne, CSP, h1). `repo.test.ts`: `pkg.license === 'EUPL-1.2'`, testi
-  presenti (≥1 KB) e linkati da `NOTICE` e `/licenze/`, `LICENSE.it` coerente; il test sugli URL in `src/` ora
+  presenti (≥1 KB) e linkati da `NOTICE` e `/licenze/`, `EUPL-1.2-IT.txt` coerente; il test sugli URL in `src/` ora
   accetta i link `href` verso `openstreetmap.org`/`eupl.eu` (sono link, non risorse caricate).
 - **Release `data` aggiornata** (era 2026-12-22, solo Neviano vecchio): caricati `addr-neviano.sqlite.gz`
   (240 875 B, SHA `21171815…`), `addr-traversetolo.sqlite.gz` (518 094 B, `264d0406…`), `map-traversetolo.pmtiles`

@@ -89,7 +89,7 @@ public/data/{regions.json,prova-30-<id>.json,bambini-40.csv,mock-bambini.xlsx,mo
 scripts/{copy-vendor.mjs,make-mock.mjs,verify-data.mjs} · data-build/{build.mjs,make-fixture.mjs,README.md}
 .github/{workflows/ci.yml,dependabot.yml,ISSUE_TEMPLATE/,pull_request_template.md}
 tests/e2e/*.spec.ts · playwright.config.ts · vitest.config.ts · assets/screenshot.png
-LICENSE · LICENSE.it · NOTICE · README.md · CONTRIBUTING.md · SECURITY.md · NOTES.md
+LICENSE · EUPL-1.2-IT.txt · NOTICE · README.md · CONTRIBUTING.md · SECURITY.md · NOTES.md
 ```
 
 ## Come funziona (in breve)
@@ -228,7 +228,7 @@ In `dist/` finiscono anche `/licenze/` e `/licenses/*.txt` (i testi completi).
 
 ## Licenza
 
-- **Codice**: **EUPL-1.2** — `LICENSE` (testo ufficiale in inglese) e `LICENSE.it` (versione ufficiale in
+- **Codice**: **EUPL-1.2** — `LICENSE` (testo ufficiale in inglese) e `EUPL-1.2-IT.txt` (versione ufficiale in
   italiano), © 2026 Yvan. Copyleft: chi modifica e distribuisce lo fa con la stessa licenza; nell'Appendice EUPL
   ci sono le licenze compatibili (GPL/AGPL/MPL/LGPL/EPL/CC BY-SA) per le opere combinate.
 - **Dati e mappa** (release `data`): **ODbL 1.0** (© OpenStreetMap contributors) + schema Protomaps BSD-3-Clause.

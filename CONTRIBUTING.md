@@ -94,7 +94,7 @@ serve, `public/data/bambini-40.csv`.
 
 ## Licenza dei contributi
 
-Il progetto è **EUPL-1.2** (`LICENSE`, versione italiana in `LICENSE.it`). Aprendo una PR accetti che il tuo
+Il progetto è **EUPL-1.2** (`LICENSE`, versione italiana ufficiale in `EUPL-1.2-IT.txt`). Aprendo una PR accetti che il tuo
 contributo sia distribuito sotto la stessa licenza (inbound = outbound, nessun CLA da firmare). Se invece il
 tuo contributo è una porzione rilevante di codice di terzi, dimmelo: si aggiunge l'attribuzione e la licenza
 compatibile (l'Appendice EUPL elenca GPL/AGPL/MPL/LGPL/EPL/CC BY-SA).
