@@ -106,7 +106,9 @@ Attribuzione obbligatoria del layer landcover (z0–7) dentro i .pmtiles:
 processed by ESA WorldCover consortium — CC BY 4.0 (https://esa-worldcover.org)
 Strato earth: © Natural Earth (pubblico dominio). Dati OSM: © OpenStreetMap contributors, ODbL 1.0.
 ``` `regions.json` usa URL relativi (`data/addr-neviano.sqlite.gz`, `data/map-neviano.pmtiles`): a
-runtime i file sono serviti dalla stessa origine dell'app (lo SW li mette in cache). Niente GitHub Pages.
+runtime i file sono serviti dalla stessa origine dell'app (lo SW li mette in cache). In locale stanno in
+`public/data/` (gitignored); su GitHub Pages li scarica dalla release `data` il workflow `pages.yml` prima
+della build, quindi restano sulla stessa origine anche con la base `/percorso-scuolabus`.
 
 ## 3. Test e fixture
 

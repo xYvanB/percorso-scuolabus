@@ -1,5 +1,7 @@
 # Percorso Scuolabus
 
+**Sito**: https://xyvanb.github.io/percorso-scuolabus — **sorgente**: https://github.com/xYvanB/percorso-scuolabus
+
 Ottimizzatore di percorsi scuolabus **100% nel browser**: carichi Excel/CSV con gli indirizzi dei bambini,
 geocodifichi con i civici OpenStreetMap locali, calcoli andata e ritorno su più scuolabus e stampi il
 foglio di marcia per l'autista.
@@ -193,11 +195,34 @@ Dettagli di tile/confini/numeri attesi: `data-build/README.md`.
 
 ## Pubblicazione
 
-Repo pubblico https://github.com/xYvanB/percorso-scuolabus · release `data` con i dataset · niente GitHub Pages.
+Repo pubblico https://github.com/xYvanB/percorso-scuolabus · release `data` con i dataset · sito online
+**https://xyvanb.github.io/percorso-scuolabus** (GitHub Pages, project page quindi con base `/percorso-scuolabus`).
 `npm run build` produce `dist/` statico, servibile da qualunque hosting (anche con `BASE_PATH=/sottocartello`
 e `SITE_URL=…`); i dataset vanno in `public/data/` prima della build (stessa origine → SW/offline ok).
-Preferire un dominio dedicato: se si pubblicasse su `utente.github.io`, il `localStorage` sarebbe condiviso con gli
-altri progetti dello stesso dominio. Su Netlify/Cloudflare Pages `public/_headers` imposta `frame-ancestors 'none'`.
+
+Alla pubblicazione pensa `.github/workflows/pages.yml` a ogni push su `main`:
+`npm ci` → `gh release download data --pattern '*.pmtiles' --pattern '*.sqlite.gz'` in `public/data/` →
+`data:verify` (se la release non combacia con `regions.json` la build si ferma) → `tsc --noEmit` → `npm test` →
+`npm run build` con `BASE_PATH=/percorso-scuolabus`, `SITE_URL=https://xyvanb.github.io/percorso-scuolabus` →
+artefatto `dist/` → `actions/deploy-pages`. Una volta sola: Settings → Pages → Source = **GitHub Actions**
+(serve il repo pubblico: su repo privato Pages non è gratis).
+
+Cosa cambia con Pages:
+
+- l'artefatto viene servito così com'è (niente Jekyll): `_astro/` con l'underscore funziona, `.nojekyll` non serve.
+  Non passare a «Deploy from branch»: lì Jekyll ignorerebbe `_astro/`.
+- Pages non legge `public/_headers`: resta la CSP in `<meta>` (più gli hash di Astro), ma `frame-ancestors 'none'`
+  e `X-Frame-Options` in `<meta>` li ignora il browser. Per averli serve Netlify/Cloudflare Pages o un proxy.
+- `*.sqlite.gz` viene servito com'è (nessun `Content-Encoding: gzip`): `geocoder.ts` controlla i byte magici e
+  decomprime con `DecompressionStream`, quindi va bene; le Range dei `.pmtiles` le gestisce Fastly.
+- limiti Pages: sito ≤ 1 GB (qui ~17 MB), ~100 GB/mese di banda morbidi; il primo giro scarica ~11 MB di
+  dataset, poi li tiene il SW.
+- `cleanUrls`/404: le pagine sono cartelle con `index.html`, quindi `/docs/calcolo/` va da sé; senza `404.html`
+  un URL sbagliato mostra la 404 generica di GitHub.
+- `localStorage` è per-origine, non per-cartella: le chiavi sono già tutte `scuolabus.*` (nessuna collisione con
+  gli altri progetti su `xyvanb.github.io`). Per lo stesso motivo, chi pubblica con dati veri e vuole isolamento
+  totale preferisce un dominio dedicato.
+
 In `dist/` finiscono anche `/licenze/` e `/licenses/*.txt` (i testi completi).
 
 ## Limiti noti

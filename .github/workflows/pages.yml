@@ -1,0 +1,53 @@
+name: Deploy su GitHub Pages
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # I dataset pesanti stanno nella release `data` (gitignored): qui finiscono in public/data/
+      - name: Scarica i dataset dalla release
+        run: gh release download data --pattern '*.pmtiles' --pattern '*.sqlite.gz' --dir public/data
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Se la release non combacia con public/data/regions.json la build si ferma qui
+      - run: npm run data:verify
+      - run: npx tsc --noEmit
+      - run: npm test
+      - name: Build con base /percorso-scuolabus
+        run: npm run build
+        env:
+          BASE_PATH: /percorso-scuolabus
+          SITE_URL: https://xyvanb.github.io/percorso-scuolabus
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
