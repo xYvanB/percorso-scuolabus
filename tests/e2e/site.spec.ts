@@ -28,6 +28,13 @@ test('tutte le pagine: zero richieste esterne, CSP presente, nessun errore conso
   expect(errs).toEqual([]);
 });
 
+test('home: pulsante «Inizia ora» e modello scaricabile', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('link', { name: /Inizia ora/ })).toBeVisible();
+  await page.goto('/app/', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('link', { name: 'modello-bambini.xlsx' })).toBeVisible();
+});
+
 test('playground: 30 indirizzi campione geocodificati nel browser', async ({ page }) => {
   const external = trackExternal(page);
   await page.goto('/playground/', { waitUntil: 'networkidle' });
