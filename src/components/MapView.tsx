@@ -11,6 +11,7 @@ import {
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { Protocol } from 'pmtiles';
 import type { LatLon } from '../core/types';
+import { assetUrl } from '../core/regions';
 import { basemapStyle } from './basemapStyle';
 
 let protocolAdded = false;
@@ -102,9 +103,10 @@ export default function MapView({
       protocolAdded = true;
     }
     if (!workerUrlSet) {
-      // MapLibre 6: il worker va servito dalla stessa origine (niente CDN, compatibile CSP)
-      const base = import.meta.env.BASE_URL || '/';
-      setWorkerUrl(new URL(`${base}maplibre-gl-worker.mjs`, window.location.href).href);
+      // MapLibre 6: il worker va servito dalla stessa origine (niente CDN, compatibile CSP).
+      // assetUrl aggiunge lo slash: con base `/percorso-scuolabus` (senza slash finale) usciva
+      // `/percorso-scuolabusmaplibre-gl-worker.mjs` → 404 e mappa senza tile.
+      setWorkerUrl(new URL(assetUrl('maplibre-gl-worker.mjs'), window.location.href).href);
       workerUrlSet = true;
     }
     const urls = mapUrls && mapUrls.length ? mapUrls : [mapUrl];

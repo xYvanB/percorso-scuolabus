@@ -35,10 +35,15 @@ export function unionBbox(regions: RegionInfo[]): [number, number, number, numbe
 
 const BASE = import.meta.env.BASE_URL || '/';
 
+/** Unisce la base dell'app (con o senza slash finale) a un percorso relativo. */
+export function assetUrl(rel: string, base: string = BASE): string {
+  const b = base.endsWith('/') ? base : `${base}/`;
+  return `${b}${rel.replace(/^(\.\/|\/)+/, '')}`;
+}
+
 /** Risolve un URL del manifest: solo file sulla stessa origine, sotto la base dell'app. */
 export function dataUrl(url: string): string {
-  const base = BASE.endsWith('/') ? BASE : `${BASE}/`;
-  return `${base}${url.replace(/^(\.\/|\/)+/, '')}`;
+  return assetUrl(url);
 }
 
 export async function loadRegions(fetchImpl: typeof fetch = fetch): Promise<RegionInfo[]> {
