@@ -70,5 +70,56 @@ const wsNote = XLSX.utils.aoa_to_sheet([
 ]);
 XLSX.utils.book_append_sheet(wb, wsNote, 'Note');
 const out = path.join(ROOT, 'public/data/mock-bambini.xlsx');
-XLSX.writeFile(wb, out);
+fs.writeFileSync(out, XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
 console.log(`scritto ${path.relative(ROOT, out)} · ${rows.length - 1} righe dati (${rows[rows.length - 1].filter(Boolean).length === 0 ? 'ultima vuota' : ''})`);
+
+// ---- modello/bocca da compilare: solo le colonne utili, due righe di esempio ----
+const modelWb = XLSX.utils.book_new();
+const modelHeader = [
+  'Nome bambino',
+  'Via (andata)',
+  'Civico (andata)',
+  'CAP',
+  'Comune',
+  'Usa andata',
+  'Usa ritorno',
+  'Via ritorno',
+  'Civico ritorno',
+  'CAP ritorno',
+  'Comune ritorno',
+  'Carrozzina',
+];
+const modelRows = [
+  modelHeader,
+  ['Mario Rossi', 'Via Roma', '12', '43024', 'Neviano degli Arduini', 'sì', 'sì', '', '', '', '', 'no'],
+  ['Lucia Bianchi', 'Piazza Matteotti', '14', '43024', 'Neviano degli Arduini', 'sì', 'no', 'Via Roma', '3', '43024', 'Neviano degli Arduini', 'sì'],
+];
+const wsModel = XLSX.utils.aoa_to_sheet(modelRows);
+wsModel['!cols'] = [
+  { wch: 18 },
+  { wch: 30 },
+  { wch: 8 },
+  { wch: 7 },
+  { wch: 22 },
+  { wch: 10 },
+  { wch: 10 },
+  { wch: 30 },
+  { wch: 12 },
+  { wch: 10 },
+  { wch: 22 },
+  { wch: 11 },
+];
+XLSX.utils.book_append_sheet(modelWb, wsModel, 'Bambini');
+const wsModelNote = XLSX.utils.aoa_to_sheet([
+  ['Modello da compilare — Percorso Scuolabus'],
+  ['Una riga per bambino.', ''],
+  ['Obbligatori', 'Nome bambino, Via (andata), Comune'],
+  ['Facoltativi', 'CAP, Usa andata, Usa ritorno (vuoto = sì), Via/Civico/CAP/Comune ritorno (vuoto = uguali all’andata), Carrozzina (sì/no)'],
+  ['Via e civico insieme', 'Puoi scrivere «Via Roma 12/A» anche nella sola colonna Via, lasciando vuoto Civico'],
+  ['Poi', 'Salva il file e caricalo nella fase 1 · Importa: la mappatura delle colonne viene riconosciuta da sola.'],
+]);
+wsModelNote['!cols'] = [{ wch: 22 }, { wch: 110 }];
+XLSX.utils.book_append_sheet(modelWb, wsModelNote, 'Note');
+const modelOut = path.join(ROOT, 'public/data/modello-bambini.xlsx');
+fs.writeFileSync(modelOut, XLSX.write(modelWb, { type: 'buffer', bookType: 'xlsx' }));
+console.log(`scritto ${path.relative(ROOT, modelOut)}`);

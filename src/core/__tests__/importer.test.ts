@@ -33,6 +33,19 @@ describe('readWorkbook CSV', () => {
     expect(sh.rows[0][0]).toBe('Mario Rossi');
     expect(sh.rows[1][0]).toBe('Luca Bianchi');
   });
+
+  it('file senza intestazioni: la prima riga resta un dato e le colonne sono «Colonna N»', () => {
+    const text = [
+      'Mario Rossi;Via Prova 12/A;Borgo Prova;sì;sì;no',
+      'Luca Bianchi;V. Roma 3;Valle Finta;no;sì;sì',
+    ].join('\n');
+    const wb = readWorkbook(csvBuf(text), 'senza-intestazioni.csv');
+    const sh = wb.sheets[0];
+    expect(sh.headers).toEqual(['Colonna 1', 'Colonna 2', 'Colonna 3', 'Colonna 4', 'Colonna 5', 'Colonna 6']);
+    expect(sh.rows).toHaveLength(2);
+    expect(sh.rows[0][0]).toBe('Mario Rossi');
+    expect(sh.rows[1][0]).toBe('Luca Bianchi');
+  });
 });
 
 describe('autoDetectMapping', () => {
