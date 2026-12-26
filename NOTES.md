@@ -474,3 +474,22 @@ Tre segnalazioni dell'utente, tutte chiuse con verifica in browser (dev + build 
   (scadenza/remember), `hardening.spec.ts` (domanda prima riga + preset, scenario chiave/conferma, password +
   stampa conteggi); aggiornati `flow.spec.ts` (cache vuota finché non c'è una correzione manuale) e `site.spec.ts`
   (nuova CSP). Verifica finale: `tsc --noEmit` pulito, vitest **85/85**, Playwright **15/15**, build 12 pagine.
+
+## Difetti trovati rileggendo il codice (2026-12-26, dopo il giro 10–25)
+
+- **20 · password con spazi**: `saveScenarioFile` faceva `trim()` e `openEncryptedScenario` no → un file
+  cifrato con «ciao  » non si apriva. Ora la regola è una sola: `normalizeScenarioPassword()` in `crypto.ts`
+  (trim), usata in apertura; il salvataggio usa lo stesso trim.
+- **10 · preset vecchi**: `loadMappingPresets()` ripulisce le intestazioni con `presetHeaders()` (le non
+  riconosciute → «Colonna N») e, se cambia qualcosa, riscrive `scuolabus.mappings`: i nomi dei preset salvati
+  prima della correzione spariscono al primo avvio. Anche `saveMappingPreset()` ripulisce (difesa in più).
+- **3 · foglio di marcia con più aree**: `PrintSheet` riceveva `region?.nome` (solo la prima area). Ora
+  `regionNames` = tutte le aree unite da « + », come nell'Excel (stessa variabile per i due export).
+- **10 · più fogli**: `readWorkbook({ headers })` accetta anche una mappa `nome foglio → modo`
+  (`'auto' | 'yes' | 'no'`). In `App.tsx` lo stato è `sheetHeaderModes` (per foglio, chiave = nome) e
+  `readIntoWorkbook(..., keepSheetName)` ritrova per nome il foglio che si stava guardando dopo il riordino
+  per numero di righe: la risposta vale per quel foglio e non si torna al primo.
+- **Test**: unit in `hardening.test.ts` (password con spazi, mappa per foglio) e `storage.test.ts` (migrazione
+  preset con nomi, idempotenza); e2e in `hardening.spec.ts` (file con due fogli: risposta sul secondo,
+  si resta lì, il primo non cambia; password salvata con spazi e riaperta con spazi) e `flow.spec.ts`
+  (intestazione del foglio di marcia con due aree).
