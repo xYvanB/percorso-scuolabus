@@ -97,8 +97,13 @@ describe('igiene del repository', () => {
 
   it('licenza EUPL-1.2 coerente: LICENSE, EUPL-1.2-IT.txt e pagina /licenze', () => {
     const en = fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8');
-    expect(en).toContain('EUROPEAN UNION PUBLIC LICENCE v. 1.2');
-    expect(en).toContain('Copyright (C) 2026 Yvan');
+    // LICENSE deve restare il testo puro: GitHub riconosce la licenza solo se non ci sono aggiunte
+    expect(en.startsWith('EUROPEAN UNION PUBLIC LICENCE v. 1.2')).toBe(true);
+    expect(en).toContain('EUPL © the European Union 2007, 2016');
+    expect(en.trimEnd().endsWith('require the production of a new EUPL version.')).toBe(true);
+    const notice = fs.readFileSync(path.join(ROOT, 'NOTICE'), 'utf8');
+    expect(notice).toContain('Licensed under the EUPL');
+    expect(notice).toContain('Copyright (C) 2026 Yvan');
     const it = fs.readFileSync(path.join(ROOT, 'EUPL-1.2-IT.txt'), 'utf8');
     expect(it).toContain("LICENZA PUBBLICA DELL'UNIONE EUROPEA v. 1.2");
     // la copia servita dal sito deve restare identica a EUPL-1.2-IT.txt
