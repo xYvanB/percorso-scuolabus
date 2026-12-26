@@ -1,0 +1,65 @@
+---
+import Base from '../layouts/Base.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+const librerie = [
+  { nome: 'MapLibre GL JS 6.23.1', lic: 'BSD-3-Clause', file: 'BSD-3-Clause-MapLibre-GL-JS.txt' },
+  { nome: 'PMTiles 4.5.0', lic: 'BSD-3-Clause', file: 'BSD-3-Clause-PMTiles.txt' },
+  { nome: 'pbf 5.2.1', lic: 'BSD-3-Clause', file: 'BSD-3-Clause-pbf.txt' },
+  { nome: '@mapbox/vector-tile 3.0.0', lic: 'BSD-3-Clause', file: 'BSD-3-Clause-vector-tile.txt' },
+  { nome: 'sql.js-fts5 1.4.0 (SQLite in WASM, SQLite è di pubblico dominio)', lic: 'MIT', file: 'MIT-sql.js-fts5.txt' },
+  { nome: 'SheetJS Community Edition (xlsx) 0.20.3', lic: 'Apache-2.0', file: 'Apache-2.0-SheetJS-xlsx.txt' },
+  { nome: 'React / React DOM 19.3.1', lic: 'MIT', file: 'MIT-React.txt' },
+  { nome: 'Noto Sans Regular/Italic (glifi delle etichette mappa)', lic: 'SIL OFL 1.1', file: 'OFL-1.1-NotoSans.txt' },
+  { nome: 'Protomaps basemaps (schema e stile delle tile)', lic: 'BSD-3-Clause', file: 'BSD-3-Clause-Protomaps-basemaps.txt' },
+];
+---
+<Base title="Licenze" description="Licenze di Percorso Scuolabus: codice EUPL-1.2, dati ODbL 1.0, librerie di terzi con i testi completi.">
+  <h1>Licenze</h1>
+
+  <section class="card">
+    <h2>Codice · EUPL-1.2</h2>
+    <p>
+      Il codice di Percorso Scuolabus è di <strong>© 2026 Yvan</strong> ed è distribuito con la
+      <a href="https://eupl.eu/1.2/it/" rel="noopener">European Union Public Licence v. 1.2</a>
+      (copyleft: chi lo modifica e lo distribuisce rilascia le modifiche con la stessa licenza; le opere
+      combinate con GPL/AGPL/MPL/LGPL/CC BY-SA sono coperte dall'Appendice della licenza).
+    </p>
+    <p>
+      Testi ufficiali: <code>LICENSE</code> (inglese, nel repository) ·
+      <a href={`${base}/licenses/EUPL-1.2-IT.txt`}>versione ufficiale in italiano</a>
+      (<code>LICENSE.it</code>).
+    </p>
+  </section>
+
+  <section class="card">
+    <h2>Dati e mappa · ODbL 1.0</h2>
+    <p>
+      Gli indici indirizzi (<code>addr-*.sqlite.gz</code>) e le mappe offline (<code>map-*.pmtiles</code>) sono
+      derivati da <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> e vanno
+      sotto <strong>Open Database License 1.0</strong> (attribuzione + share-alike), non sotto EUPL.
+      Tile e schema: Protomaps basemaps.
+    </p>
+    <p>
+      <a href={`${base}/licenses/ODbL-1.0.txt`}>Testo ODbL 1.0</a> ·
+      <a href={`${base}/licenses/BSD-3-Clause-Protomaps-basemaps.txt`}>Testo BSD-3-Clause di Protomaps basemaps</a>
+    </p>
+  </section>
+
+  <section class="card">
+    <h2>Librerie e caratteri</h2>
+    <p>Inclusi nel sito così com'è (<code>dist/</code>); qui i testi completi:</p>
+    <ul>
+      {librerie.map((l) => (
+        <li>
+          <a href={`${base}/licenses/${l.file}`}>{l.nome}</a> — {l.lic}
+        </li>
+      ))}
+    </ul>
+    <p class="small muted">
+      Elenco completo con le versioni e gli strumenti di sviluppo (Astro, Vite, TypeScript, Vitest, Playwright):
+      <code>NOTICE</code> nel repository. Tutti i testi stanno in <code>public/licenses/</code>.
+    </p>
+  </section>
+</Base>

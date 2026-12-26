@@ -517,3 +517,44 @@ Obiettivo: chi apre il sito trova mappa e indirizzi già scaricati (niente attes
 - **Test**: nuovo e2e in `site.spec.ts` (dalla home si popola la cache con 2 `.sqlite.gz` + 2 `.pmtiles`; in `/app`
   compare il badge; poi offline: reload, import di `bambini-40.csv` e 40/40 geocodificati).
   Verifica finale: `tsc` pulito, vitest 91/91, Playwright 18/18, build 12 pagine.
+
+## Preparazione open source (2026-12-26, da `open-source.md` del vault)
+
+Obiettivo: repo presentabile come pubblico, licenza **EUPL-1.2** (scelta da Yvan tra EUPL e AGPL-3.0: copyleft,
+testo ufficiale in italiano, familiare alla PA).
+
+- **Licenza**: `LICENSE` = avviso «Licensed under the EUPL» + testo ufficiale inglese (EUPL v1.2);
+  `LICENSE.it` = versione ufficiale italiana («Concesso in licenza a norma dell'EUPL»), copia identica servita in
+  `public/licenses/EUPL-1.2-IT.txt` (un test in `repo.test.ts` la confronta). `package.json` → `EUPL-1.2`.
+  `NOTICE` riscritto: codice EUPL · dataset ODbL (non EUPL: «chi li ripubblica» lo deve sapere) · librerie con
+  versione e file · font OFL. Piede del sito: «Licenza EUPL-1.2 · dati e mappa ODbL».
+- **Testi di terzi in `dist/`**: `public/licenses/*.txt` (ODbL 1.0, OFL 1.1 Noto Sans, BSD-3 di MapLibre/PMTiles/
+  pbf/vector-tile/Protomaps basemaps, MIT sql.js e React, Apache-2.0 SheetJS) + pagina **`/licenze/`**
+  (`src/pages/licenze.astro`) che li linka; `site.spec.ts` controlla anche `/licenze/`, `/docs/dati/`,
+  `/dati/traversetolo/` (zero richieste esterne, CSP, h1). `repo.test.ts`: `pkg.license === 'EUPL-1.2'`, testi
+  presenti (≥1 KB) e linkati da `NOTICE` e `/licenze/`, `LICENSE.it` coerente; il test sugli URL in `src/` ora
+  accetta i link `href` verso `openstreetmap.org`/`eupl.eu` (sono link, non risorse caricate).
+- **Release `data` aggiornata** (era 2026-12-22, solo Neviano vecchio): caricati `addr-neviano.sqlite.gz`
+  (240 875 B, SHA `21171815…`), `addr-traversetolo.sqlite.gz` (518 094 B, `264d0406…`), `map-traversetolo.pmtiles`
+  (4 062 482 B, `f083a0b9…`), `map-neviano.pmtiles` già giusto (`1399b641…`); digest GitHub = `regions.json`.
+  Note della release riscritte: due aree, numeri, **licenza ODbL** esplicita, comandi di verifica.
+- **README**: screenshot (`assets/screenshot.png`, 40 bambini → 2 bus, fase Percorsi con la mappa; rifatto con
+  Playwright da `dist/`), clone nel paragrafo Avvio (prima non c'era!), un solo `gh release download` con due
+  `--pattern`, «repo privato» via da Pubblicazione, nuova sezione **«Aggiungere un comune»** (5 passi),
+  «Contribuire», licenza per esteso (codice/dati/librerie). `data-build/README.md`: numeri aggiornati
+  (0,70/0,23 e 1,71/0,49 MB, 157 e 129 località, `places` 1 349/875) + `gh release upload --clobber`.
+  `docs-content.ts`: numeri nuovi e licenza ODbL vs EUPL. `dati/[regione].astro`: idem con link a `/licenze/`.
+- **Documenti nuovi**: `CONTRIBUTING.md` (comandi, mappa dei file, le tre regole: determinismo / budget ms /
+  niente nomi in storage, cosa far verificare a occhio, licenza in entrata = in uscita, best effort),
+  `SECURITY.md` (advisory privata GitHub, cosa è già coperto con i numeri veri: 5 MB, 5000×200, tetti
+  `validate.ts`, PBKDF2 310k + AES-GCM), `.github/ISSUE_TEMPLATE/{bug_report,feature_request,nuovo-comune}.yml`
+  + `config.yml` (link all'advisory) + `pull_request_template.md`: tutti con l'avviso «mai file veri, usa
+  `mock-bambini.xlsx`».
+- **Dati di esempio**: nomi chiaramente finti (colori e metalli in ordine alfabetico: Alessandro/Alice/…/Zoe,
+  `Bambino 01…30` nel playground), indirizzi = civici OSM reali. Nessun segreto né path personale nei file
+  tracciati (`git ls-files | grep` su `Users\`, email, token: niente).
+- **Verifica**: `tsc` pulito · vitest **93/93** · Playwright **18/18** · build **13 pagine** (c'è `/licenze/`) ·
+  `data:verify` 4/4 · clone pulito in `/tmp` con dataset scaricati dalla release: `npm ci`, `data:verify`,
+  `npm test`, `npm run build` verdi.
+- **Resta a Yvan**: rendere pubblico il repo (irreversibile di fatto), argomenti/topic, secret scanning e
+  branch protection dopo il flip; `NOTES.md` resta pubblico così com'è (riletto: niente da togliere).

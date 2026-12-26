@@ -31,6 +31,7 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
           '/app/ — l’applicazione',
           '/playground/ — prova del geocoder con 30 indirizzi campione',
           '/privacy/ — cosa succede ai dati, in 10 righe',
+          '/licenze/ — licenza del codice (EUPL-1.2), dei dati (ODbL) e testi delle librerie',
           '/dati/neviano/ — il dataset dell’area pubblicata',
         ],
       },
@@ -185,7 +186,7 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
   },
   dati: {
     title: 'Dati geografici',
-    intro: 'Due aree pubblicate: Neviano degli Arduini (4.185 civici, SQLite 0,54 MB gz 0,17 MB, mappa PMTiles 4,9 MB) e Traversetolo (12.127 civici, SQLite 1,47 MB gz 0,44 MB, mappa 3,9 MB).',
+    intro: 'Due aree pubblicate: Neviano degli Arduini (4.185 civici, SQLite 0,70 MB gz 0,23 MB, mappa PMTiles 4,9 MB) e Traversetolo (12.127 civici, SQLite 1,71 MB gz 0,49 MB, mappa 3,9 MB).',
     sections: [
       {
         h: 'Da dove arrivano',
@@ -198,11 +199,11 @@ export const PAGES: Record<string, { title: string; intro: string; sections: Sec
       },
       {
         h: 'Licenza e attribuzione',
-        p: 'Dati © OpenStreetMap contributors (ODbL 1.0) · schema e tile © Protomaps. Attribuzione visibile nel piè di pagina della mappa e nei fogli di marcia.',
+        p: 'Dati © OpenStreetMap contributors (ODbL 1.0): gli indici e le mappe sono opere derivate da OSM, quindi attribuzione + share-alike ODbL, non la EUPL del codice. Schema e tile: Protomaps (BSD-3-Clause). Attribuzione visibile nel piè di pagina della mappa e nei fogli di marcia. Testi completi: /licenze/.',
       },
       {
         h: 'Vedi anche',
-        ul: ['/dati/neviano/', '/dati/traversetolo/', '/playground/', 'data-build/README.md nel repository'],
+        ul: ['/dati/neviano/', '/dati/traversetolo/', '/playground/', '/licenze/', 'data-build/README.md nel repository'],
       },
     ],
   },

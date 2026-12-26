@@ -1,15 +1,44 @@
-Attribuzioni dati e componenti
+Percorso Scuolabus — attribuzioni e licenze di terzi
+====================================================
 
-- Dati geografici: © OpenStreetMap contributors, disponibili secondo Open Data Commons
-  Open Database License (ODbL) 1.0 — https://www.openstreetmap.org/copyright
-- Tile vettoriali e schema: © Protomaps (basemaps v5, https://protomaps.com) —
-  schema dati derivato da Protomaps, licenza ODbL per i dati OSM.
-- Librerie: MapLibre GL JS (BSD-3-Clause), PMTiles (BSD-3-Clause), sql.js-fts5 (MIT,
-  SQLite in WebAssembly con FTS5, pubblico dominio), SheetJS Community Edition (Apache-2.0),
-  Astro (MIT), React (MIT).
-- Glifi delle etichette mappa (public/fonts/): Noto Sans Regular/Italic, SIL Open Font License 1.1,
-  PBF da Protomaps basemaps-assets (https://protomaps.github.io/basemaps-assets/fonts/).
+Codice: © 2026 Yvan, licenza EUPL-1.2 (testo ufficiale in inglese in LICENSE,
+versione italiana ufficiale in LICENSE.it).
+I testi completi delle licenze elencate qui sotto stanno in public/licenses/ e
+sono serviti dal sito in /licenses/.
 
-I dataset pubblicati in public/data/ sono derivati dalle tile Protomaps del giorno
-indicato nel manifest (campo "build"). Il foglio di marcia stampato riporta
-"© OpenStreetMap contributors".
+Dati e mappa (public/data/ e release `data`)
+--------------------------------------------
+- Indici indirizzi addr-<id>.sqlite.gz (tabella addr + places): opere derivate
+  dalla banca dati OpenStreetMap (civici, strade, luoghi, confini comunali
+  admin_level=8) → ODbL 1.0 (public/licenses/ODbL-1.0.txt),
+  © OpenStreetMap contributors — https://www.openstreetmap.org/copyright
+- Mappe offline map-<id>.pmtiles: build Protomaps (basemaps v5); i dati dentro
+  sono OSM sotto ODbL 1.0, schema e stile derivano da Protomaps basemaps
+  (BSD-3-Clause, public/licenses/BSD-3-Clause-Protomaps-basemaps.txt)
+- Questi dataset NON sono sotto EUPL: chi li ripubblica o ne fa un'opera derivata
+  deve rispettare ODbL (attribuzione + share-alike) e i termini Protomaps.
+
+Librerie incluse nel sito (finiscono in dist/)
+----------------------------------------------
+- MapLibre GL JS 6.23.1 — BSD-3-Clause (public/licenses/BSD-3-Clause-MapLibre-GL-JS.txt)
+- PMTiles 4.5.0 — BSD-3-Clause (public/licenses/BSD-3-Clause-PMTiles.txt)
+- pbf 5.2.1 — BSD-3-Clause (public/licenses/BSD-3-Clause-pbf.txt)
+- @mapbox/vector-tile 3.0.0 — BSD-3-Clause (public/licenses/BSD-3-Clause-vector-tile.txt)
+- sql.js-fts5 1.4.0 — MIT (public/licenses/MIT-sql.js-fts5.txt); SQLite è di pubblico dominio
+- SheetJS Community Edition (xlsx 0.20.3) — Apache-2.0
+  (public/licenses/Apache-2.0-SheetJS-xlsx.txt)
+- React / React DOM 19.3.1 (+ scheduler) — MIT (public/licenses/MIT-React.txt)
+
+Glifi e icone
+-------------
+- Glifi delle etichette mappa (public/fonts/): Noto Sans Regular/Italic,
+  SIL Open Font License 1.1 (public/licenses/OFL-1.1-NotoSans.txt);
+  PBF da Protomaps basemaps-assets (https://protomaps.github.io/basemaps-assets/fonts/)
+- favicon.svg, icon-192.png, icon-512.png: disegnati per questo progetto (EUPL-1.2)
+
+Strumenti di sviluppo (non finiscono in dist/)
+----------------------------------------------
+- Astro 7.5.3 (MIT), Vite (MIT), TypeScript (Apache-2.0), Vitest (MIT),
+  Playwright (Apache-2.0), better-sqlite3 (MIT)
+
+Il foglio di marcia stampato e l'export Excel riportano «© OpenStreetMap contributors».

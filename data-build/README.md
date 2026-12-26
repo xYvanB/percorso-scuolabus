@@ -72,25 +72,32 @@ Cosa fa, in ordine:
    `addr(id INTEGER PRIMARY KEY, street_norm, num, cap, city, comune, lat, lon)` + `places(name, name_norm, kind, comune, is_comune, lat, lon)` (comuni, frazioni e località con coordinate: il browser risolve «Bazzano» in un punto e giudica i candidati per vicinanza) + `addr_fts` FTS5
    (`content='addr'`, `content_rowid='id'`) con trigger `addr_ai/ad/au`, indici su `(street_norm,num)` e `city`,
    `ANALYZE; VACUUM;`;
-8. scrive anche `addr-<id>.sqlite.gz` (gzip -9: 0,51 MB → 0,16 MB) e `regions.json` con
+8. scrive anche `addr-<id>.sqlite.gz` (gzip -9: ~0,7 MB → ~0,23 MB) e `regions.json` con
    `{ id, nome, bbox, addr, map, minzoom, maxzoom, build, civici, quotaVia, addrSha256, mapSha256 }`; `addr`
    punta al `.gz` (il browser lo decomprime con `DecompressionStream`, saltando se il server l'ha già decompresso)
    e le due impronte SHA-256 si controllano con `npm run data:verify` (o `--write` per riscriverle).
 
-Output Neviano (2026-12-25): **4 185 civici**, 3 381 con via nota (80,8%), 30 località/frazioni, SQLite 0,54 MB
-(gz 0,17 MB), PMTiles 4,85 MB. Output Traversetolo: **12 127 civici**, 86,2% con via, SQLite 1,47 MB (gz 0,44 MB),
-PMTiles 3,87 MB. La tabella di prova è per area: `prova-30-neviano.json`, `prova-30-traversetolo.json`.
+Output Neviano (2026-12-25): **4 185 civici**, 3 381 con via nota (80,8%), 157 località, tabella `places` con
+1 349 righe (29 comuni), SQLite 0,70 MB (gz 0,23 MB), PMTiles 4,85 MB. Output Traversetolo: **12 127 civici**,
+10 457 con via (86,2%), 129 località, `places` 875 righe, SQLite 1,71 MB (gz 0,49 MB), PMTiles 3,87 MB.
+La tabella di prova è per area: `prova-30-neviano.json`, `prova-30-traversetolo.json`.
 
 ### Dataset e release
 
-Gli asset pesanti (`.pmtiles`, `.sqlite*`) sono in `.gitignore` e pubblicati nella **release GitHub** tag `data`:
+Gli asset pesanti (`.pmtiles`, `.sqlite*`) sono in `.gitignore` e pubblicati nella **release GitHub** tag `data`
+(licenza dei dati: **ODbL 1.0**, © OpenStreetMap contributors — non la EUPL del codice; vedi `NOTICE`):
 
 ```bash
+# scaricare (checkout nuovo)
 gh release download data --pattern '*.pmtiles' --pattern '*.sqlite.gz' --dir public/data
+
+# pubblicare/aggiornare un'area
+gh release upload data public/data/addr-<id>.sqlite.gz public/data/map-<id>.pmtiles --clobber
 ```
 
-`regions.json` usa URL relativi (`data/addr-neviano.sqlite.gz`, `data/map-neviano.pmtiles`): a runtime i file sono
-serviti dalla stessa origine dell'app (lo SW li mette in cache). Niente GitHub Pages.
+La release ha anche le note con aree, numeri e licenza: aggiornale con `gh release edit data --notes-file …` quando
+aggiungi un'area. `regions.json` usa URL relativi (`data/addr-neviano.sqlite.gz`, `data/map-neviano.pmtiles`): a
+runtime i file sono serviti dalla stessa origine dell'app (lo SW li mette in cache). Niente GitHub Pages.
 
 ## 3. Test e fixture
 

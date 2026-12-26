@@ -1,0 +1,85 @@
+name: Bug
+description: Qualcosa non torna (import, geocoding, calcolo, mappa, stampa/Excel, PWA, dati)
+title: "[bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Mai file veri nei thread.** Usa `public/data/mock-bambini.xlsx`, `bambini-40.csv` o riduci a 3-5 righe
+        inventate (`Mario Rossi;Via Roma;12;Bazzano;...`): un nome+indirizzo inventato che riproduce il bug è
+        perfetto. Se serve uno screenshot, l'header del browser e il pannello: i nomi si possono offuscare.
+        Niente dati di minori qui.
+
+  - type: dropdown
+    id: passo
+    attributes:
+      label: Dove succede
+      options:
+        - Import del file / mappatura colonne
+        - Indirizzi / geocoder / correzione sulla mappa
+        - Scuola e mezzi / parametri
+        - Calcolo percorsi (veicoli, km, orari, non serviti)
+        - Mappa / etichette / tile
+        - Stampa foglio di marcia / PDF
+        - Export Excel / scenario JSON (anche cifrato)
+        - PWA / offline / service worker
+        - Dati o pagina di un comune (/dati/…)
+        - Altro
+    validations:
+      required: true
+
+  - type: textarea
+    id: passi
+    attributes:
+      label: Passi per riprodurre
+      placeholder: |
+        1. Apri /app/ e carica mock-bambini.xlsx
+        2. Area Neviano, Avanti: indirizzi → 40/40 pronti
+        3. Fase Scuola e mezzi: posto 16, ...
+        4. Calcola percorsi → atteso X, ottenuto Y
+    validations:
+      required: true
+
+  - type: textarea
+    id: atteso
+    attributes:
+      label: Cosa ti aspettavi e cosa è successo
+    validations:
+      required: true
+
+  - type: textarea
+    id: file
+    attributes:
+      label: File di esempio (minuscolo, finto) o contenuto rilevante
+      description: Righe del CSV/Excel come testo (senza intestazioni strane) oppure un JSON scenario ridotto. Nessun file reale allegato.
+      render: text
+    validations:
+      required: false
+
+  - type: input
+    id: ambiente
+    attributes:
+      label: Browser e versione, sistema, origine
+      placeholder: Chrome 143 su Linux · npm run dev · http://localhost:4321
+    validations:
+      required: true
+
+  - type: input
+    id: commit
+    attributes:
+      label: Commit o come l'hai avviato
+      placeholder: main @ 3764690 · dist/ pubblicata su …
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: controlli
+    attributes:
+      label: Prima di inviare
+      options:
+        - label: Ho letto i «Limiti noti» del README (CAP vuoto, ~19% civici senza via, euristica non ottima, ecc.)
+          required: false
+        - label: Non ci sono nomi/indirizzi veri di bambini nel testo o negli allegati
+          required: true
+        - label: Ho provato con `npm test` / `npm run test:e2e` se il problema è nel repo
+          required: false

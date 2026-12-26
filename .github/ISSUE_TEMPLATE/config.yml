@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Segnalazione privata di vulnerabilità
+    url: https://github.com/xYvanB/percorso-scuolabus/security/advisories/new
+    about: "Non aprire una issue pubblica per un problema di sicurezza: arriva solo a Yvan (vedi SECURITY.md)."
+  - name: Come si usa (guida nel sito)
+    url: https://github.com/xYvanB/percorso-scuolabus/blob/main/README.md
+    about: "Flusso in 5 fasi, formato del file, limiti noti, come aggiungere un comune."

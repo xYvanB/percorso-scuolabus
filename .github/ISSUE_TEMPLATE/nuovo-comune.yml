@@ -1,0 +1,53 @@
+name: Nuovo comune / area
+description: Vuoi usare l'app su un altro comune (o proporre i dataset di una zona)
+title: "[comune] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Aggiungere un'area non richiede codice: la ricetta (10 minuti, `pmtiles extract` + `node data-build/build.mjs`)
+        è in **«Aggiungere un comune»** del README. Se preferisci che lo faccia io, dimmi solo il comune.
+        **Mai allegare il file vero dei bambini**: per provare basta un CSV inventato.
+
+  - type: input
+    id: comune
+    attributes:
+      label: Comune (e provincia / regione)
+      placeholder: Es. Langhirano (PR), Emilia-Romagna
+    validations:
+      required: true
+
+  - type: input
+    id: bbox
+    attributes:
+      label: Bbox (w,s,e,n) o come ricavarlo
+      description: Se lo sai, incolla i quattro numeri; altrimenti lo calcolo io dai confini OSM.
+      placeholder: 10.20,44.55,10.35,44.65
+    validations:
+      required: false
+
+  - type: dropdown
+    id: chi
+    attributes:
+      label: Chi costruisce i dataset
+      options:
+        - Li provo io e apro una PR con i file
+        - Chiedo di aggiungerli (release `data`)
+    validations:
+      required: true
+
+  - type: textarea
+    id: note
+    attributes:
+      label: Note utili
+      description: Scuole/frazioni da coprire, problemi noti della zona (strade senza nome, confini), quante tappe in media.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: controlli
+    attributes:
+      label: Prima di inviare
+      options:
+        - label: Non ci sono nomi/indirizzi veri di bambini nel testo o negli allegati
+          required: true

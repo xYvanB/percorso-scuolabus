@@ -1,0 +1,51 @@
+name: Idea / miglioramento
+description: Una funzione che manca, un flusso da semplificare, una pagina docs da chiarire
+title: "[idea] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Mai file veri nei thread** (nomi e indirizzi di bambini): per gli esempi usa il mock o righe inventate.
+
+  - type: textarea
+    id: problema
+    attributes:
+      label: Che problema hai oggi
+      description: Il flusso concreto (fase, pulsante, cosa fai a mano adesso), non tanto la soluzione.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposta
+    attributes:
+      label: Come lo vedresti
+      description: Opzionale. Se tocca il solver o il geocoder, dimmi cosa conta di più (km, tempo, posti, chi resta a piedi).
+    validations:
+      required: false
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Import e mappatura colonne
+        - Indirizzi e correzioni
+        - Scuola, mezzi, orari, vincoli
+        - Solver (obiettivo, capacità, maxRide, tappe finte)
+        - Mappa e PWA/offline
+        - Foglio di marcia / Excel / scenario
+        - Dati (nuovo comune, più civici, CAP)
+        - Docs / accessibilità
+        - Altro
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: controlli
+    attributes:
+      label: Prima di inviare
+      options:
+        - label: Non ci sono nomi/indirizzi veri di bambini nel testo
+          required: true
+        - label: Ho guardato se è già tra i «Limiti noti» del README o in NOTES.md
+          required: false

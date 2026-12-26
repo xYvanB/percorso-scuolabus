@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { trackErrors, trackExternal } from './helpers';
 
-const PAGES = ['/', '/privacy/', '/docs/', '/docs/calcolo/', '/docs/geocoding/', '/dati/neviano/', '/playground/', '/app/'];
+const PAGES = ['/', '/privacy/', '/docs/', '/docs/calcolo/', '/docs/geocoding/', '/docs/dati/', '/licenze/', '/dati/neviano/', '/dati/traversetolo/', '/playground/', '/app/'];
 
 test('tutte le pagine: zero richieste esterne, CSP presente, nessun errore console', async ({ page }) => {
   const external = trackExternal(page);

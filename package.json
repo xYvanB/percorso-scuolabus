@@ -2,7 +2,7 @@
   "name": "percorso-scuolabus",
   "version": "0.1.0",
   "private": true,
-  "license": "MIT",
+  "license": "EUPL-1.2",
   "type": "module",
   "description": "Ottimizzatore di percorsi scuolabus 100% nel browser (Astro + React + MapLibre + sql.js)",
   "scripts": {

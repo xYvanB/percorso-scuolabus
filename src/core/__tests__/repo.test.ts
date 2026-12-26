@@ -16,7 +16,9 @@ function walk(dir: string): string[] {
 }
 
 describe('igiene del repository', () => {
-  it('nessun http(s):// in src/ tranne CSP/manifest e link di attribuzione OSM', () => {
+  const HOST_LINK_OK = ['www.openstreetmap.org', 'eupl.eu'];
+
+  it('nessun http(s):// in src/ tranne link di attribuzione e licenza', () => {
     const files = walk(path.join(ROOT, 'src')).filter((f) => /\.(ts|tsx|mjs|astro|css)$/.test(f));
     const offenders: string[] = [];
     for (const f of files) {
@@ -24,7 +26,9 @@ describe('igiene del repository', () => {
       const lines = fs.readFileSync(f, 'utf8').split(/\r?\n/);
       lines.forEach((line, i) => {
         if (!/https?:\/\//.test(line)) return;
-        if (line.includes('https://www.openstreetmap.org/copyright')) return; // link di attribuzione
+        const urls = line.match(/https?:\/\/[^\s"'`<>)]+/g) || [];
+        const allOk = urls.length > 0 && urls.every((u) => HOST_LINK_OK.includes(new URL(u).host));
+        if (allOk && /href=/.test(line)) return; // link cliccabile, non una risorsa caricata
         offenders.push(`${rel}:${i + 1}: ${line.trim().slice(0, 80)}`);
       });
     }
@@ -49,7 +53,7 @@ describe('igiene del repository', () => {
         expect(ver, name).toMatch(/^\d+\.\d+\.\d+$/);
       }
     }
-    expect(pkg.license).toBe('MIT');
+    expect(pkg.license).toBe('EUPL-1.2');
   });
 
   it('struttura attesa presente', () => {
@@ -77,11 +81,51 @@ describe('igiene del repository', () => {
       'data-build/build.mjs',
       'data-build/README.md',
       'LICENSE',
+      'LICENSE.it',
       'NOTICE',
       'README.md',
+      'CONTRIBUTING.md',
+      'SECURITY.md',
+      'src/pages/licenze.astro',
+      '.github/ISSUE_TEMPLATE/bug_report.yml',
+      '.github/ISSUE_TEMPLATE/feature_request.yml',
     ];
     for (const f of expected) {
       expect(fs.existsSync(path.join(ROOT, f)), f).toBe(true);
     }
+  });
+
+  it('licenza EUPL-1.2 coerente: LICENSE, LICENSE.it e pagina /licenze', () => {
+    const en = fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8');
+    expect(en).toContain('EUROPEAN UNION PUBLIC LICENCE v. 1.2');
+    expect(en).toContain('Copyright (C) 2026 Yvan');
+    const it = fs.readFileSync(path.join(ROOT, 'LICENSE.it'), 'utf8');
+    expect(it).toContain("LICENZA PUBBLICA DELL'UNIONE EUROPEA v. 1.2");
+    // la copia servita dal sito deve restare identica a LICENSE.it
+    expect(fs.readFileSync(path.join(ROOT, 'public/licenses/EUPL-1.2-IT.txt'), 'utf8')).toBe(it);
+  });
+
+  it('testi completi delle licenze di terzi in public/licenses/', () => {
+    const attesi = [
+      'OFL-1.1-NotoSans.txt',
+      'ODbL-1.0.txt',
+      'BSD-3-Clause-MapLibre-GL-JS.txt',
+      'BSD-3-Clause-PMTiles.txt',
+      'BSD-3-Clause-pbf.txt',
+      'BSD-3-Clause-vector-tile.txt',
+      'BSD-3-Clause-Protomaps-basemaps.txt',
+      'MIT-sql.js-fts5.txt',
+      'MIT-React.txt',
+      'Apache-2.0-SheetJS-xlsx.txt',
+    ];
+    const notice = fs.readFileSync(path.join(ROOT, 'NOTICE'), 'utf8');
+    const pagina = fs.readFileSync(path.join(ROOT, 'src/pages/licenze.astro'), 'utf8');
+    for (const f of attesi) {
+      const p = path.join(ROOT, 'public/licenses', f);
+      expect(fs.existsSync(p), f).toBe(true);
+      expect(fs.statSync(p).size, f).toBeGreaterThan(1000);
+      expect(notice, f).toContain(f); // NOTICE rimanda al testo
+    }
+    for (const f of attesi) expect(pagina, f).toContain(f); // la pagina /licenze linka ogni testo
   });
 });

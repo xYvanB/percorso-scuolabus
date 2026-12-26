@@ -8,10 +8,16 @@ Stack: **Astro** statico + una sola isola **React** (`client:only="react"`), **M
 mappa offline, **sql.js-fts5** (SQLite WASM + FTS5; il pacchetto `sql.js` standard non include FTS5) per l'indice indirizzi, **SheetJS** per Excel, **print CSS**
 per il PDF. Zero backend, zero Python, zero upload.
 
+![Fase Percorsi: due scuolabus sulla mappa di Neviano degli Arduini, 40 bambini, 0 non serviti](assets/screenshot.png)
+
+_Demo con `public/data/bambini-40.csv`: 40 bambini, 2 scuolabus, 0 non serviti._
+
 ## Avvio
 
 ```bash
-npm install          # Node 22+
+git clone https://github.com/xYvanB/percorso-scuolabus
+cd percorso-scuolabus
+npm ci               # dipendenze esatte del lockfile (serve Node 22+)
 npm run dev          # http://localhost:4321
 npm run build        # dist/ statico
 npm run preview      # serve dist/
@@ -25,9 +31,10 @@ I dataset pesanti (`public/data/*.sqlite*`, `*.pmtiles`) non sono committati: in
 geocoder. Si scaricano dalla release `data`:
 
 ```bash
-gh release download data --pattern '*.sqlite.gz' --dir public/data
-gh release download data --pattern '*.pmtiles' --dir public/data
+gh release download data --pattern '*.sqlite.gz' --pattern '*.pmtiles' --dir public/data
 ```
+
+Senza `gh`: gli stessi quattro file sono allegati alla pagina delle release su GitHub.
 
 Senza dataset l'app parte e segnala l'errore; i test unitari usano fixture committati e restano verdi.
 
@@ -70,15 +77,17 @@ indirizzi campione. Mock e modello si rigenerano con `node scripts/make-mock.mjs
 ## Struttura
 
 ```
-src/pages/{index,app,privacy,playground}.astro · docs/[...slug].astro · dati/[regione].astro
+src/pages/{index,app,privacy,playground,licenze}.astro · docs/[...slug].astro · dati/[regione].astro
 src/components/{App.tsx,MapView.tsx,basemapStyle.ts,PrintSheet.tsx,PrintSheet.astro,Istruzioni.astro,Playground.tsx}
 src/core/{types,solver,schedule,net,net.worker,geocoder,importer,storage,export,format,regions,norm.mjs}.ts
 src/core/__tests__/*.test.ts                (vitest)
 public/{sw.js,warm.js,register-sw.js,manifest.webmanifest,favicon.svg,icon-192.png,icon-512.png,maplibre-gl-worker.mjs}
+public/licenses/*.txt                       (testi completi delle licenze di terzi, serviti in /licenses/)
 public/data/{regions.json,prova-30-<id>.json,bambini-40.csv,mock-bambini.xlsx,modello-bambini.xlsx}   (dataset grandi: release, gitignored)
-scripts/{copy-vendor.mjs,make-mock.mjs,verify-data.mjs} · data-build/{build.mjs,make-fixture.mjs,README.md} · .github/{workflows/ci.yml,dependabot.yml}
-tests/e2e/*.spec.ts · playwright.config.ts · vitest.config.ts
-LICENSE · NOTICE · NOTES.md
+scripts/{copy-vendor.mjs,make-mock.mjs,verify-data.mjs} · data-build/{build.mjs,make-fixture.mjs,README.md}
+.github/{workflows/ci.yml,dependabot.yml,ISSUE_TEMPLATE/,pull_request_template.md}
+tests/e2e/*.spec.ts · playwright.config.ts · vitest.config.ts · assets/screenshot.png
+LICENSE · LICENSE.it · NOTICE · README.md · CONTRIBUTING.md · SECURITY.md · NOTES.md
 ```
 
 ## Come funziona (in breve)
@@ -150,14 +159,42 @@ LICENSE · NOTICE · NOTES.md
 - Il CAP non è nelle tile Protomaps → campo vuoto; ~19% dei civici di Neviano non ha strada con nome entro 40 m →
   via vuota (da correggere a mano).
 - Dati © OpenStreetMap contributors (ODbL 1.0) · schema/tile © Protomaps — vedi `NOTICE`.
+- **Cosa significa per chi ripubblica**: gli indici `addr-*.sqlite.gz` e le mappe `map-*.pmtiles` (quelli della
+  release `data`) sono opere derivate da OSM → **ODbL 1.0**: attribuzione «© OpenStreetMap contributors» e
+  share-alike sui database derivati. Il codice dell'app è EUPL-1.2, i due piani non si confondono.
+
+## Aggiungere un comune
+
+Niente codice da toccare: le aree si leggono da `public/data/regions.json`. Servono ~10 minuti e Node 22.
+
+1. Bbox del comune (comune + ~500 m) e tile z0–15:
+   `pmtiles extract https://build.protomaps.com/20261222.pmtiles mio.pmtiles --bbox=w,s,e,n --maxzoom=15`
+   (CLI `pmtiles` da https://github.com/protomaps/go-pmtiles/releases).
+2. Confini comunali OSM (una volta per zona, ~1 min): Overpass `admin_level=8` → `.tools/comuni.json`,
+   comando pronto in `data-build/README.md`. Senza quel file il comune del civico è il centro abitato più vicino.
+3. `node data-build/build.mjs --id mio --nome "Nome Comune" --bbox=w,s,e,n --pmtiles mio.pmtiles`
+   → scrive `public/data/addr-mio.sqlite(.gz)`, copia `map-mio.pmtiles`, aggiorna `regions.json` (con gli SHA-256)
+   e genera `public/data/prova-30-mio.json` per il playground.
+4. `npm run data:verify`, poi i due file pesanti nella release `data`:
+   `gh release upload data public/data/addr-mio.sqlite.gz public/data/map-mio.pmtiles` (con `--clobber` se li rifai).
+5. `npm run build` e in app l'area nuova compare in fase Indirizzi; la pagina `/dati/mio/` nasce da sola.
+
+Dettagli di tile/confini/numeri attesi: `data-build/README.md`.
+
+## Contribuire
+
+- `CONTRIBUTING.md`: come lanciare test e build, cosa serve sapere su solver/geocoder/dati, quanto supporto c'è.
+- `SECURITY.md`: come segnalare una vulnerabilità in privato (GitHub Private Vulnerability Reporting).
+- Issue e PR hanno un template che ricorda: **mai file veri** nei thread, si usa `public/data/mock-bambini.xlsx`.
 
 ## Pubblicazione
 
-Niente GitHub Pages: il workflow Pages è stato rimosso (repo privato, release `data` con i dataset).
+Repo pubblico https://github.com/xYvanB/percorso-scuolabus · release `data` con i dataset · niente GitHub Pages.
 `npm run build` produce `dist/` statico, servibile da qualunque hosting (anche con `BASE_PATH=/sottocartello`
 e `SITE_URL=…`); i dataset vanno in `public/data/` prima della build (stessa origine → SW/offline ok).
 Preferire un dominio dedicato: se si pubblicasse su `utente.github.io`, il `localStorage` sarebbe condiviso con gli
 altri progetti dello stesso dominio. Su Netlify/Cloudflare Pages `public/_headers` imposta `frame-ancestors 'none'`.
+In `dist/` finiscono anche `/licenze/` e `/licenses/*.txt` (i testi completi).
 
 ## Limiti noti
 
@@ -165,7 +202,7 @@ altri progetti dello stesso dominio. Su Netlify/Cloudflare Pages `public/_header
   località mostrata è il centro abitato/frazione più vicino dentro quel comune (es. Ciano d'Enza per i civici
   sull'est, non più Bazzano).
 - Le aree disponibili sono Neviano degli Arduini e Traversetolo: per un'altra zona servono `pmtiles extract` +
-  `data-build/build.mjs` e i file pubblicati come asset di release.
+  `data-build/build.mjs` e i file pubblicati come asset di release (vedi «Aggiungere un comune»).
 - ~19% dei civici OSM dell'area non ha una via con nome entro 40 m: va corretto a mano.
 - La geometria segue il grafo stradale ma lo snap è al **nodo** più vicino entro 350 m (i brevi raccordi
   segnaposto→nodo sono dritti); niente svolte/indicazioni, solo la linea sulla strada. Sotto z12 le tile Protomaps
@@ -189,4 +226,12 @@ altri progetti dello stesso dominio. Su Netlify/Cloudflare Pages `public/_header
 
 ## Licenza
 
-MIT (vedi `LICENSE`). Dati OSM ODbL, tile Protomaps: vedi `NOTICE`.
+- **Codice**: **EUPL-1.2** — `LICENSE` (testo ufficiale in inglese) e `LICENSE.it` (versione ufficiale in
+  italiano), © 2026 Yvan. Copyleft: chi modifica e distribuisce lo fa con la stessa licenza; nell'Appendice EUPL
+  ci sono le licenze compatibili (GPL/AGPL/MPL/LGPL/EPL/CC BY-SA) per le opere combinate.
+- **Dati e mappa** (release `data`): **ODbL 1.0** (© OpenStreetMap contributors) + schema Protomaps BSD-3-Clause.
+- **Librerie e caratteri**: BSD-3-Clause (MapLibre, PMTiles, pbf, vector-tile), MIT (sql.js, React), Apache-2.0
+  (SheetJS), SIL OFL 1.1 (Noto Sans).
+
+Elenco con le versioni: `NOTICE`. Testi completi in `public/licenses/`, pubblicati dal sito in `/licenze/`.
+Contributi: si accettano sotto EUPL-1.2 (inbound = outbound, nessun CLA) — vedi `CONTRIBUTING.md`.
