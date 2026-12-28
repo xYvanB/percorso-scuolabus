@@ -82,6 +82,9 @@ serve, `public/data/bambini-40.csv`.
 
 ## Stile e lingua
 
+- **Interfaccia: segui `design.md`** (radice del repo) — è il design system .italia di Designers Italia
+  adattato al progetto: palette, tipografia Titillium Web, componenti, allineamenti, accessibilità.
+  Le IA che lavorano sul repo lo trovano anche via `AGENTS.md`.
 - Tutto in italiano: UI, messaggi di errore, commenti, docs, messaggi di commit (`feat(import): …`,
   `fix(stampa): …`, `docs(README): …`, vedi `git log`).
 - TypeScript senza `any` dove si può; import espliciti; niente formatter automatico obbligatorio (lo stile è
