@@ -24,7 +24,13 @@ const addrName = region.addr.split('/').pop() || '';
 const mapName = region.map.split('/').pop() || '';
 ---
 <Base title={`Dati · ${region.nome}`} description={`Dataset indirizzi e mappa offline per ${region.nome}.`}>
-  <p class="small"><a href={`${base}/docs/dati/`}>Docs / Dati</a></p>
+  <nav class="breadcrumb" aria-label="Percorso di navigazione">
+    <ol>
+      <li><a href={`${base}/docs/`}>Docs</a></li>
+      <li><a href={`${base}/docs/dati/`}>Dati</a></li>
+      <li aria-current="page">Dati · {region.nome}</li>
+    </ol>
+  </nav>
   <h1>Dati · {region.nome}</h1>
   <section class="card">
     <h2>Dataset</h2>

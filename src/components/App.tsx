@@ -130,10 +130,10 @@ interface DirResult {
 }
 
 const STEPS: { id: Step; label: string }[] = [
-  { id: 'import', label: '1 · Importa' },
-  { id: 'geocode', label: '2 · Indirizzi' },
-  { id: 'config', label: '3 · Scuola e mezzi' },
-  { id: 'results', label: '4 · Percorsi' },
+  { id: 'import', label: 'Importa' },
+  { id: 'geocode', label: 'Indirizzi' },
+  { id: 'config', label: 'Scuola e mezzi' },
+  { id: 'results', label: 'Percorsi' },
 ];
 
 function titleCase(s: string): string {
@@ -168,11 +168,185 @@ const defaultVehicles: Vehicle[] = [
   },
 ];
 
+/* ---- icone SVG inline (design .italia: nessuna emoji nell'interfaccia) ---- */
+function SvgIcon({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="24"
+      height="24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {children}
+    </svg>
+  );
+}
+
+const ICONS = {
+  info: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 11v5" />
+      <path d="M12 8h.01" />
+    </>
+  ),
+  success: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="m8 12 3 3 5-6" />
+    </>
+  ),
+  warning: (
+    <>
+      <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+      <path d="M12 9v4" />
+      <path d="M12 17h.01" />
+    </>
+  ),
+  danger: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="m15 9-6 6" />
+      <path d="m9 9 6 6" />
+    </>
+  ),
+} as const;
+
+function CloseIcon() {
+  return (
+    <SvgIcon>
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    </SvgIcon>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <SvgIcon>
+      <path d="m20 6-11 11-5-5" />
+    </SvgIcon>
+  );
+}
+
+/** Icona carrozzina (sostituisce la ♿ nei testi dell'interfaccia). */
+function WheelchairIcon() {
+  return (
+    <SvgIcon>
+      <circle cx="16" cy="4" r="1" />
+      <path d="m18 19 1-7-6 1" />
+      <path d="m5 8 3-3 5.5 3-2.36 3.5" />
+      <path d="M4.24 14.5a5 5 0 0 0 6.88 6" />
+      <path d="M13.76 17.5a5 5 0 0 0-6.88-6" />
+    </SvgIcon>
+  );
+}
+
+type AlertKind = 'info' | 'success' | 'warning' | 'danger';
+
+/** Alert .italia: barra colorata a sinistra, icona, testo (e chiusura facoltativa). */
+function Alert({
+  kind = 'info',
+  id,
+  role,
+  onClose,
+  children,
+}: {
+  kind?: AlertKind;
+  id?: string;
+  role?: 'alert' | 'status';
+  onClose?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className={`alert alert-${kind}`} id={id} role={role}>
+      <SvgIcon>{ICONS[kind]}</SvgIcon>
+      <div className="alert-body">{children}</div>
+      {onClose && (
+        <button type="button" className="alert-close" aria-label="Chiudi il messaggio" onClick={onClose}>
+          <CloseIcon />
+        </button>
+      )}
+    </div>
+  );
+}
+
+interface ConfirmOpts {
+  title: string;
+  text?: string;
+  confirmLabel: string;
+  cancelLabel?: string;
+  danger?: boolean;
+}
+
+/** Modale di conferma .italia (dialog nativo: Esc e focus li gestisce il browser). */
+function ConfirmDialog({ opts, onDone }: { opts: ConfirmOpts; onDone: (ok: boolean) => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="modal"
+      aria-labelledby="confirm-title"
+      aria-describedby={opts.text ? 'confirm-text' : undefined}
+      onCancel={(e) => {
+        e.preventDefault();
+        onDone(false);
+      }}
+      onClick={(e) => {
+        // clic sullo sfondo (fuori dai bottoni) = annulla
+        if (e.target === ref.current) onDone(false);
+      }}
+    >
+      <h2 id="confirm-title">{opts.title}</h2>
+      {opts.text && <p id="confirm-text">{opts.text}</p>}
+      <div className="modal-actions">
+        <button type="button" className="btn secondary" onClick={() => onDone(false)}>
+          {opts.cancelLabel ?? 'Annulla'}
+        </button>
+        <button type="button" className={`btn${opts.danger ? ' danger' : ''}`} onClick={() => onDone(true)}>
+          {opts.confirmLabel}
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
 function InfoTip({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    // si chiude con Esc (riportando il focus sul «?») o cliccando fuori
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        btnRef.current?.focus();
+      }
+    };
+    const onDown = (e: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDown);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onDown);
+    };
+  }, [open]);
   return (
-    <span className="tip-wrap">
+    <span className="tip-wrap" ref={wrapRef}>
       <button
+        ref={btnRef}
         type="button"
         className="tip-btn"
         aria-label={label}
@@ -182,9 +356,22 @@ function InfoTip({ id, label, children }: { id: string; label: string; children:
       >
         ?
       </button>
-      <span id={id} role="tooltip" className={`tip-panel${open ? ' open' : ''}`}>
-        {children}
-      </span>
+      {open && (
+        <div id={id} className="tip-panel open" role="region" aria-label={label}>
+          <button
+            type="button"
+            className="tip-close"
+            aria-label="Chiudi la spiegazione"
+            onClick={() => {
+              setOpen(false);
+              btnRef.current?.focus();
+            }}
+          >
+            <CloseIcon />
+          </button>
+          {children}
+        </div>
+      )}
     </span>
   );
 }
@@ -229,7 +416,7 @@ export default function App() {
     usaRitorno: true,
     wc: false,
   });
-  const [manualError, setManualError] = useState('');
+  const [manualError, setManualError] = useState<{ field: 'via' | 'modo'; msg: string } | null>(null);
   const [editOpen, setEditOpen] = useState<Record<string, boolean>>({});
   const [geoMap, setGeoMap] = useState<Record<string, GeoState>>({});
   const [geoBusy, setGeoBusy] = useState(false);
@@ -265,6 +452,12 @@ export default function App() {
   /** come scrivere i nomi su foglio di marcia ed Excel */
   const [nameMode, setNameMode] = useState<NameMode>('full');
   const [showWc, setShowWc] = useState(true);
+  /** richiesta di conferma in corso (modale .italia al posto di window.confirm) */
+  const [confirmReq, setConfirmReq] = useState<{ opts: ConfirmOpts; resolve: (ok: boolean) => void } | null>(null);
+  const askConfirm = useCallback(
+    (opts: ConfirmOpts) => new Promise<boolean>((resolve) => setConfirmReq({ opts, resolve })),
+    [],
+  );
 
   const geocoderRef = useRef<{ key: string; geo: GeoIndex } | null>(null);
   const geocoderPromiseRef = useRef<{ key: string; promise: Promise<GeoIndex> } | null>(null);
@@ -637,7 +830,7 @@ export default function App() {
     setEditQueries({});
     setEditOpen({});
     setManualKids([]);
-    setManualError('');
+    setManualError(null);
     setDirResults({});
     setLocks({ andata: {}, ritorno: {} });
     setNotice(
@@ -794,14 +987,15 @@ export default function App() {
     const civico = manualForm.civico.trim();
     const comune = manualForm.comune.trim();
     if (!via) {
-      setManualError('Serve almeno la via.');
+      setManualError({ field: 'via', msg: 'Serve almeno la via: scrivila qui sopra.' });
+      document.getElementById('manual-via')?.focus();
       return;
     }
     if (!manualForm.usaAndata && !manualForm.usaRitorno) {
-      setManualError('Scegli almeno andata o ritorno.');
+      setManualError({ field: 'modo', msg: 'Scegli almeno andata o ritorno per questo indirizzo.' });
       return;
     }
-    setManualError('');
+    setManualError(null);
     setManualKids((list) => [
       ...list,
       {
@@ -1502,8 +1696,12 @@ export default function App() {
         const parts: string[] = [];
         if (conflicts) parts.push(`${conflicts} diverse da quelle già salvate`);
         if (fresh) parts.push(`${fresh} nuove`);
-        const msg = `Lo scenario contiene ${withCoords} indirizzi con coordinate (${parts.join(', ')}). Salvarle nella cache di questo browser?`;
-        writeCache = typeof window !== 'undefined' && typeof window.confirm === 'function' ? window.confirm(msg) : false;
+        writeCache = await askConfirm({
+          title: 'Coordinate nello scenario',
+          text: `Lo scenario contiene ${withCoords} indirizzi con coordinate (${parts.join(', ')}). Le salvo nella cache di questo browser?`,
+          confirmLabel: 'Salva nella cache',
+          cancelLabel: 'No, solo per questo scenario',
+        });
       }
       if (sc.regionIds?.length) setRegionIds(sc.regionIds.filter((id) => regions.some((r) => r.id === id)));
       else if (sc.regionId) setRegionIds([sc.regionId]);
@@ -1615,7 +1813,7 @@ export default function App() {
     setMapping({});
     setChildren([]);
     setManualKids([]);
-    setManualError('');
+    setManualError(null);
     setFakeStops([]);
     setGeoMap({});
     setEditQueries({});
@@ -1664,14 +1862,17 @@ export default function App() {
   }
 
   /** Avviso prima di esportare: solo se il foglio contiene i nomi completi. */
-  function confirmMinors(): boolean {
+  async function confirmMinors(): Promise<boolean> {
     if (nameMode !== 'full') return true;
-    if (typeof window === 'undefined' || typeof window.confirm !== 'function') return true;
-    return window.confirm('Il foglio contiene nomi e indirizzi di minori. Continuare?');
+    return askConfirm({
+      title: 'Esportare con i nomi completi?',
+      text: 'Il foglio contiene nomi e indirizzi di minori. Puoi scegliere «Solo iniziali» o «Solo numero di bambini» qui sopra.',
+      confirmLabel: 'Continua',
+    });
   }
 
   async function openPrint() {
-    if (!confirmMinors()) return;
+    if (!(await confirmMinors())) return;
     // aspetta che la mappa abbia finito di caricare i tile (max 2 s) per avere lo screenshot
     const m = mapRef.current;
     if (m && !m.loaded()) {
@@ -1689,7 +1890,7 @@ export default function App() {
   }
 
   async function doExportExcel() {
-    if (!confirmMinors()) return;
+    if (!(await confirmMinors())) return;
     try {
       const { exportExcel } = await import('../core/export');
       exportExcel({
@@ -1721,7 +1922,7 @@ export default function App() {
           out.push({ lon: s.lon, lat: s.lat, label: String(s.order), color: r.color, kind: 'stop', title: `${s.order}. ${s.label} (${fmtTime(s.arriveMin)})` });
         }
       }
-      out.push({ lon: school.lon, lat: school.lat, label: '🏫', color: '#14532d', kind: 'school', title: school.name });
+      out.push({ lon: school.lon, lat: school.lat, label: 'S', color: '#004080', kind: 'school', title: school.name });
       for (const v of vehicles) {
         if (!v.forward && !v.return) continue;
         out.push({ lon: v.depot.lon, lat: v.depot.lat, label: 'P', color: '#334155', kind: 'depot', title: v.depot.label || `Rimessa ${v.name}` });
@@ -1753,6 +1954,8 @@ export default function App() {
 
   const mapCenterPick = selectedKey && coordsByKey[selectedKey] ? coordsByKey[selectedKey] : null;
 
+  const stepIdx = Math.max(0, STEPS.findIndex((s) => s.id === step));
+
   // ---- render ----
   return (
     <div className="app">
@@ -1762,26 +1965,41 @@ export default function App() {
           Carichi, geocodifichi, calcoli e stampi. Tutto nel browser: i nomi restano qui.
         </p>
         <nav className="steps" aria-label="Fasi di lavoro">
-          {STEPS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              className={`step-btn${step === s.id ? ' active' : ''}`}
-              aria-current={step === s.id ? 'step' : undefined}
-              onClick={() => setStep(s.id)}
-            >
-              {s.label}
-            </button>
-          ))}
+          <ol className="steps-list">
+            {STEPS.map((s, i) => {
+              const active = step === s.id;
+              const done = !active && i < stepIdx;
+              return (
+                <li key={s.id}>
+                  <button
+                    type="button"
+                    className={`step-btn${active ? ' active' : ''}${done ? ' done' : ''}`}
+                    aria-current={active ? 'step' : undefined}
+                    aria-label={`Passo ${i + 1} di ${STEPS.length}: ${s.label}${done ? ' (completato)' : ''}`}
+                    onClick={() => setStep(s.id)}
+                  >
+                    <span className="step-num" aria-hidden="true">
+                      {done ? <CheckIcon /> : i + 1}
+                    </span>
+                    {s.label}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
           <button type="button" className="btn secondary small" onClick={() => setStep('import')}>
             Nuovo file
           </button>
         </nav>
+        <p className="step-current" aria-hidden="true">
+          Passo {stepIdx + 1} di {STEPS.length} · {STEPS[stepIdx]?.label}
+        </p>
         {warm &&
           (warm.state === 'done' && appReady ? (
-            <p className="badge ok" role="status">
-              Dati offline pronti: mappa e indirizzi già scaricati
-            </p>
+            <Alert kind="success" role="status">
+              <span className="alert-title">Dati offline pronti</span>
+              Mappa e indirizzi già scaricati: l’app funziona anche senza rete.
+            </Alert>
           ) : (
             <p className="small muted" role="status">
               Preparo i dati per l’offline… {warm.done}/{warm.total}
@@ -1790,28 +2008,30 @@ export default function App() {
       </header>
 
       {error && (
-        <p className="badge err" role="alert">
+        <Alert kind="danger" role="alert" onClose={() => setError('')}>
           {error}
-        </p>
+        </Alert>
       )}
       {notice && (
-        <p className="badge ok" role="status">
+        <Alert kind="success" role="status" onClose={() => setNotice('')}>
           {notice}
-        </p>
+        </Alert>
       )}
 
       {/* ---------- STEP 1: IMPORT ---------- */}
       {step === 'import' && (
         <div>
           <section className="card">
-            <h2>1. Carica il file</h2>
+            <h2>Carica il file</h2>
             <div className="row">
               <div className="field">
-                <label htmlFor="file-input">File Excel o CSV (.xlsx, .xls, .csv)</label>
+                <label htmlFor="file-input">File Excel o CSV (.xlsx, .xls, .csv) — obbligatorio</label>
                 <input
                   id="file-input"
                   type="file"
                   accept=".xlsx,.xls,.csv,text/csv"
+                  aria-invalid={importError ? true : undefined}
+                  aria-describedby={importError ? 'import-error' : undefined}
                   onChange={(e) => onFile(e.target.files?.[0])}
                 />
               </div>
@@ -1820,13 +2040,17 @@ export default function App() {
                 <input id="scenario-input" type="file" accept=".json,application/json" onChange={(e) => loadScenarioFile(e.target.files?.[0])} />
               </div>
             </div>
-            {importError && <p className="badge err" role="alert">{importError}</p>}
+            {importError && (
+              <Alert kind="danger" id="import-error" role="alert">
+                {importError}
+              </Alert>
+            )}
             {ambiguousHeader && (
               <div className="first-row-question" role="group" aria-label="Prima riga del foglio">
                 <p className="small">
                   La prima riga del foglio non sembra un’intestazione. <strong>Contiene i titoli delle colonne?</strong>
                 </p>
-                <div className="row" style={{ gap: 4 }}>
+                <div className="row">
                   <button type="button" className="btn secondary small" onClick={() => answerFirstRow(true)}>
                     Sì, sono titoli
                   </button>
@@ -1843,7 +2067,7 @@ export default function App() {
               <div className="encrypted-panel">
                 <h3>Scenario protetto da password</h3>
                 <p className="small">«{pendingEncrypted.name}» è cifrato: inserisci la password per aprirlo.</p>
-                <div className="row" style={{ gap: 4 }}>
+                <div className="row">
                   <div className="field">
                     <label htmlFor="scenario-open-password">Password</label>
                     <input
@@ -1864,7 +2088,7 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    className="btn secondary small"
+                    className="btn secondary"
                     onClick={() => {
                       setPendingEncrypted(null);
                       setScenarioPassword('');
@@ -1901,11 +2125,13 @@ export default function App() {
               <button
                 type="button"
                 className="btn danger small"
-                onClick={() => {
-                  const ok =
-                    typeof window === 'undefined' || typeof window.confirm !== 'function'
-                      ? true
-                      : window.confirm('Cancellare configurazione, preset e correzioni salvate in questo browser?');
+                onClick={async () => {
+                  const ok = await askConfirm({
+                    title: 'Cancellare i dati locali?',
+                    text: 'Rimuove configurazione, preset e cache indirizzi salvati in questo browser. I bambini importati restano solo finché non ricarichi la pagina.',
+                    confirmLabel: 'Cancella i dati',
+                    danger: true,
+                  });
                   if (ok) clearAllLocal();
                 }}
               >
@@ -1918,7 +2144,7 @@ export default function App() {
           {workbook && sheet && (
             <>
               <section className="card">
-                <h2>2. Foglio e colonne</h2>
+                <h2>Foglio e colonne</h2>
                 <div className="row">
                   {workbook.sheets.length > 1 && (
                     <div className="field">
@@ -1951,9 +2177,9 @@ export default function App() {
                   </div>
                   <div className="field">
                     <label htmlFor="preset-name">Salva preset come</label>
-                    <div className="row" style={{ gap: 4 }}>
+                    <div className="row">
                       <input id="preset-name" value={presetName} onChange={(e) => setPresetName(e.target.value)} placeholder="Es. Comune 2026" />
-                      <button type="button" className="btn secondary small" onClick={savePreset} disabled={!presetName.trim()}>
+                      <button type="button" className="btn secondary" onClick={savePreset} disabled={!presetName.trim()}>
                         Salva
                       </button>
                     </div>
@@ -2011,7 +2237,7 @@ export default function App() {
               </section>
 
               <section className="card">
-                <h2>3. Controllo righe</h2>
+                <h2>Controllo righe</h2>
                 <p>
                   <span className="badge ok">{valid.length} bambini validi</span>{' '}
                   <span className={`badge ${invalid.length ? 'warn' : 'ok'}`}>{invalid.length} righe da sistemare</span>
@@ -2061,7 +2287,7 @@ export default function App() {
       {step === 'geocode' && (
         <div>
           <section className="card">
-            <h2>2. Aree dati e geocoding</h2>
+            <h2>Aree dati e geocoding</h2>
             <div className="row">
               <div className="field" style={{ flex: 1, minWidth: 280 }}>
                 <span className="field-label">Aree dati (indice civici + mappa)</span>
@@ -2098,7 +2324,11 @@ export default function App() {
                 Geocodifica in corso… {progress ? `${progress.done}/${progress.total}` : ''}
               </p>
             )}
-            {geoError && <p className="badge err" role="alert">{geoError}</p>}
+            {geoError && (
+              <Alert kind="danger" role="alert">
+                {geoError}
+              </Alert>
+            )}
             {region && (
               <p className="small muted">
                 Soglie: ≥ 0.85 trovato · 0.55–0.85 da confermare · sotto 0.55 non trovato. Nessun match sotto 0.85
@@ -2112,7 +2342,7 @@ export default function App() {
               <h3>Indirizzi da geocodificare</h3>
               {!addresses.length && <p className="muted">Importa prima un file con almeno un indirizzo.</p>}
               <details className="manual-add">
-                <summary>＋ Aggiungi un indirizzo a mano</summary>
+                <summary>Aggiungi un indirizzo a mano</summary>
                 <form
                   className="manual-form"
                   onSubmit={(e) => {
@@ -2131,16 +2361,24 @@ export default function App() {
                       />
                     </div>
                     <div className="field">
-                      <label htmlFor="manual-via">Via</label>
+                      <label htmlFor="manual-via">Via (obbligatorio)</label>
                       <input
                         id="manual-via"
                         value={manualForm.via}
                         onChange={(e) => setManualForm((f) => ({ ...f, via: e.target.value }))}
                         placeholder="Es. Via Roma"
+                        aria-invalid={manualError?.field === 'via' ? true : undefined}
+                        aria-describedby={manualError?.field === 'via' ? 'manual-via-error' : undefined}
                       />
+                      {manualError?.field === 'via' && (
+                        <p className="field-error" id="manual-via-error" role="alert">
+                          <SvgIcon>{ICONS.danger}</SvgIcon>
+                          {manualError.msg}
+                        </p>
+                      )}
                     </div>
                     <div className="field">
-                      <label htmlFor="manual-civico">Civico</label>
+                      <label htmlFor="manual-civico">Civico (facoltativo)</label>
                       <input
                         id="manual-civico"
                         value={manualForm.civico}
@@ -2159,7 +2397,7 @@ export default function App() {
                       />
                     </div>
                     <div className="field">
-                      <label htmlFor="manual-comune">Comune</label>
+                      <label htmlFor="manual-comune">Comune (facoltativo)</label>
                       <input
                         id="manual-comune"
                         value={manualForm.comune}
@@ -2167,10 +2405,14 @@ export default function App() {
                         placeholder="Es. Neviano degli Arduini"
                       />
                     </div>
+                  </div>
+                  <div className="row manual-checks">
                     <label className="check">
                       <input
                         type="checkbox"
                         checked={manualForm.usaAndata}
+                        aria-invalid={manualError?.field === 'modo' ? true : undefined}
+                        aria-describedby={manualError?.field === 'modo' ? 'manual-modo-error' : undefined}
                         onChange={(e) => setManualForm((f) => ({ ...f, usaAndata: e.target.checked }))}
                       />{' '}
                       Andata
@@ -2179,6 +2421,8 @@ export default function App() {
                       <input
                         type="checkbox"
                         checked={manualForm.usaRitorno}
+                        aria-invalid={manualError?.field === 'modo' ? true : undefined}
+                        aria-describedby={manualError?.field === 'modo' ? 'manual-modo-error' : undefined}
                         onChange={(e) => setManualForm((f) => ({ ...f, usaRitorno: e.target.checked }))}
                       />{' '}
                       Ritorno
@@ -2192,8 +2436,13 @@ export default function App() {
                       Carrozzina
                     </label>
                   </div>
-                  {manualError && <p className="badge err" role="alert">{manualError}</p>}
-                  <button type="submit" className="btn secondary small">
+                  {manualError?.field === 'modo' && (
+                    <p className="field-error" id="manual-modo-error" role="alert">
+                      <SvgIcon>{ICONS.danger}</SvgIcon>
+                      {manualError.msg}
+                    </p>
+                  )}
+                  <button type="submit" className="btn secondary">
                     Aggiungi indirizzo
                   </button>
                 </form>
@@ -2272,7 +2521,7 @@ export default function App() {
                       {open && (
                         <div className="addr-actions">
                           {g && g.candidates.length > 0 && (
-                            <div className="row" style={{ gap: 4 }}>
+                            <div className="row">
                               {g.candidates.slice(0, 4).map((c) => (
                                 <button
                                   key={`${c.street}-${c.num}-${c.city}-${c.lat}`}
@@ -2290,7 +2539,7 @@ export default function App() {
                             <label className="small muted" htmlFor={`edit-${a.key}`}>
                               1 · Correggi il testo e cerca nell’indice (via, civico, comune o CAP)
                             </label>
-                            <div className="row" style={{ gap: 4 }}>
+                            <div className="row">
                               <input
                                 id={`edit-${a.key}`}
                                 value={editQueries[a.key] ?? `${a.via} ${a.civico}${a.comune ? `, ${a.comune}` : ''}`}
@@ -2315,7 +2564,7 @@ export default function App() {
                           </div>
                           <div className="fix-block">
                             <span className="small muted">2 · Oppure scegli tu il punto sulla mappa</span>
-                            <div className="row" style={{ gap: 4 }}>
+                            <div className="row">
                               <button
                                 type="button"
                                 className={
@@ -2360,7 +2609,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  className="btn secondary small"
+                  className="btn secondary"
                   disabled={geoBusy}
                   onClick={() => {
                     if (geoBusy || !addresses.length) return;
@@ -2402,9 +2651,9 @@ export default function App() {
               {mapSearchUI()}
               {pickTarget?.kind === 'address' && (
                 <div className="pick-banner">
-                  <p className="small badge warn">
+                  <Alert kind="warning">
                     Clicca sulla mappa per posizionare «{addrLabel(pickTarget.key)}» (oppure trascina il segnaposto)
-                  </p>
+                  </Alert>
                   <button type="button" className="btn secondary small" onClick={() => setPickTarget(null)}>
                     Annulla (Esc)
                   </button>
@@ -2446,7 +2695,7 @@ export default function App() {
         <div className="geo-layout config-layout">
           <div className="config-col">
           <section className="card">
-            <h2>3. Scuola</h2>
+            <h2>Scuola</h2>
             <div className="row">
               <div className="field">
                 <label htmlFor="school-name">Nome scuola</label>
@@ -2474,7 +2723,7 @@ export default function App() {
               </div>
               <button
                 type="button"
-                className="btn secondary small"
+                className="btn secondary"
                 title="Attiva il segnaposto: poi clicca sulla mappa nel punto della scuola"
                 onClick={() => startPick({ kind: 'school' })}
               >
@@ -2577,7 +2826,7 @@ export default function App() {
                   </div>
                   <button
                     type="button"
-                    className="btn secondary small"
+                    className="btn secondary"
                     title="Attiva il segnaposto: poi clicca sulla mappa nel punto della rimessa"
                     onClick={() => startPick({ kind: 'depot', vehicleId: v.id })}
                   >
@@ -2682,7 +2931,7 @@ export default function App() {
               ＋ Aggiungi tappa finta sulla mappa
             </button>
             {pickTarget?.kind === 'fake' && (
-              <p className="small badge warn">Clicca sulla mappa nel punto dove far passare l’autobus</p>
+              <Alert kind="warning">Clicca sulla mappa nel punto dove far passare l’autobus</Alert>
             )}
           </section>
 
@@ -2858,13 +3107,13 @@ export default function App() {
               <>
                 {mapSearchUI()}
                 {pickTarget && (
-                  <p className="small badge warn">
+                  <Alert kind="warning">
                     {pickTarget.kind === 'fake'
                       ? 'Clicca sulla mappa per aggiungere una tappa finta'
                       : `Clicca sulla mappa (o trascina il segnaposto) per: ${
                           pickTarget.kind === 'school' ? 'la scuola' : pickTarget.kind === 'depot' ? 'la rimessa' : 'l’indirizzo'
                         }`}
-                  </p>
+                  </Alert>
                 )}
                 {pickTarget && pickPoint && (
                   <p className="small muted">Segnaposto: {pickPoint.lat.toFixed(5)}, {pickPoint.lon.toFixed(5)}</p>
@@ -2881,7 +3130,7 @@ export default function App() {
                   focusPoint={searchPoint}
                   onPick={onMapPick}
                   markers={[
-                    { lon: school.lon, lat: school.lat, label: '🏫', color: '#14532d', kind: 'school', title: school.name },
+                    { lon: school.lon, lat: school.lat, label: 'S', color: '#004080', kind: 'school', title: school.name },
                     ...vehicles.map((v) => ({
                       lon: v.depot.lon,
                       lat: v.depot.lat,
@@ -2894,7 +3143,7 @@ export default function App() {
                       lon: f.lon,
                       lat: f.lat,
                       label: 'T',
-                      color: '#64748b',
+                      color: '#5c6f82',
                       kind: 'stop' as const,
                       title: f.label,
                     })),
@@ -2936,14 +3185,14 @@ export default function App() {
             {!computing && activeRes && (
               <>
                 <div className="row">
-                  <div>
+                  <div className="row">
                     <button
                       type="button"
                       className={`btn${direction === 'andata' ? '' : ' secondary'}`}
                       onClick={() => setDirection('andata')}
                     >
                       Andata
-                    </button>{' '}
+                    </button>
                     <button
                       type="button"
                       className={`btn${direction === 'ritorno' ? '' : ' secondary'}`}
@@ -2959,9 +3208,9 @@ export default function App() {
                   </div>
                 </div>
                 {stale && (
-                  <p className="badge warn" role="status">
+                  <Alert kind="warning" role="status">
                     Configurazione modificata dopo il calcolo: premi «Ricalcola».
-                  </p>
+                  </Alert>
                 )}
                 <p>
                   <strong>{activeRes.sched.vehiclesUsed}</strong> veicoli usati ·{' '}
@@ -2969,20 +3218,20 @@ export default function App() {
                   {activeRes.sched.unserved.reduce((n, u) => n + u.kids.length, 0)} bambini non serviti
                 </p>
                 <div className="row">
-                  <button type="button" className="btn secondary small" onClick={runSolve} disabled={computing}>
+                  <button type="button" className="btn secondary" onClick={runSolve} disabled={computing}>
                     Ricalcola
                   </button>
-                  <button type="button" className="btn secondary small" onClick={openPrint}>
+                  <button type="button" className="btn secondary" onClick={openPrint}>
                     Stampa foglio di marcia
                   </button>
-                  <button type="button" className="btn secondary small" onClick={doExportExcel}>
+                  <button type="button" className="btn secondary" onClick={doExportExcel}>
                     Esporta Excel
                   </button>
-                  <button type="button" className="btn secondary small" onClick={saveScenarioFile}>
+                  <button type="button" className="btn secondary" onClick={saveScenarioFile}>
                     Salva scenario JSON
                   </button>
                 </div>
-                <div className="row" style={{ marginTop: 8, gap: 10 }}>
+                <div className="row" style={{ marginTop: 8 }}>
                   <div className="field">
                     <label htmlFor="name-mode">Nomi su foglio di marcia ed Excel</label>
                     <select id="name-mode" value={nameMode} onChange={(e) => setNameMode(e.target.value as NameMode)}>
@@ -2993,7 +3242,7 @@ export default function App() {
                   </div>
                   <label className="check small">
                     <input id="show-wc" type="checkbox" checked={showWc} onChange={(e) => setShowWc(e.target.checked)} />{' '}
-                    ♿ carrozzine sul foglio
+                    <span className="icon-inline"><WheelchairIcon /></span> carrozzine sul foglio
                   </label>
                 </div>
                 <details className="scenario-password">
@@ -3123,7 +3372,21 @@ export default function App() {
                                 {fmtKm(s.legDistM)} · {fmtDur(s.legTimeSec)}
                               </td>
                               <td>
-                                {s.kids.map((k) => `${k.nome}${k.wc ? ' ♿' : ''}`).join(', ')}
+                                {s.kids.map((k, ki) => (
+                                  <span key={ki}>
+                                    {ki > 0 ? ', ' : ''}
+                                    {k.nome}
+                                    {k.wc && (
+                                      <>
+                                        {' '}
+                                        <span className="icon-inline">
+                                          <WheelchairIcon />
+                                          <span className="sr-only"> (carrozzina)</span>
+                                        </span>
+                                      </>
+                                    )}
+                                  </span>
+                                ))}
                               </td>
                               <td>{fmtDur(s.rideSec)}</td>
                               <td>
@@ -3187,6 +3450,16 @@ export default function App() {
             </>
           )}
         </div>
+      )}
+
+      {confirmReq && (
+        <ConfirmDialog
+          opts={confirmReq.opts}
+          onDone={(ok) => {
+            confirmReq.resolve(ok);
+            setConfirmReq(null);
+          }}
+        />
       )}
 
       {printPayload && (

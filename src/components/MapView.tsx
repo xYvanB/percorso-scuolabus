@@ -17,6 +17,16 @@ import { basemapStyle } from './basemapStyle';
 let protocolAdded = false;
 let workerUrlSet = false;
 
+// icone SVG dei marker (niente emoji: stesso tratto delle icone dell'interfaccia)
+const SVG_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+const ICON_SCHOOL =
+  SVG_OPEN +
+  '<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg>';
+const ICON_PIN =
+  SVG_OPEN +
+  '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>';
+const ICON_SEARCH = SVG_OPEN + '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>';
+
 export interface MapMarker {
   lon: number;
   lat: number;
@@ -173,7 +183,7 @@ export default function MapView({
         filter: ['==', ['get', 'kind'], 'route'],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': ['coalesce', ['get', 'color'], '#1d4ed8'],
+          'line-color': ['coalesce', ['get', 'color'], '#0066cc'],
           'line-width': 4,
           'line-opacity': 0.85,
         },
@@ -185,7 +195,7 @@ export default function MapView({
         filter: ['match', ['get', 'kind'], ['stop', 'school', 'depot'], true, false],
         paint: {
           'circle-radius': ['match', ['get', 'kind'], 'stop', 7, 9],
-          'circle-color': ['coalesce', ['get', 'color'], '#14532d'],
+          'circle-color': ['coalesce', ['get', 'color'], '#004080'],
           'circle-stroke-color': '#ffffff',
           'circle-stroke-width': 2,
         },
@@ -257,7 +267,8 @@ export default function MapView({
       for (const mk of markers ?? []) {
         const el = document.createElement('div');
         el.className = `map-marker map-marker-${mk.kind}`;
-        el.textContent = mk.label;
+        if (mk.kind === 'school') el.innerHTML = ICON_SCHOOL;
+        else el.textContent = mk.label;
         el.style.borderColor = mk.color;
         if (mk.kind === 'stop') el.style.background = mk.color;
         if (mk.title) el.title = mk.title;
@@ -281,7 +292,7 @@ export default function MapView({
     if (pickPoint) {
       const el = document.createElement('div');
       el.className = 'map-marker map-marker-pick';
-      el.textContent = '📍';
+      el.innerHTML = ICON_PIN;
       el.title = pickMode ? 'Trascina per spostare il segnaposto' : 'Posizione attuale (usa «Segna sulla mappa» per spostarla)';
       const marker = new Marker({ element: el, anchor: 'bottom', draggable: !!pickMode })
         .setLngLat([pickPoint.lon, pickPoint.lat])
@@ -355,7 +366,7 @@ export default function MapView({
     if (focusPoint) {
       const el = document.createElement('div');
       el.className = 'map-marker map-marker-focus';
-      el.textContent = '🔍';
+      el.innerHTML = ICON_SEARCH;
       el.title = 'Risultato ricerca';
       focusMarker.current = new Marker({ element: el, anchor: 'center' })
         .setLngLat([focusPoint.lon, focusPoint.lat])

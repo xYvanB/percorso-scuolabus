@@ -33,11 +33,11 @@ export function fmtKm(meters: number | null | undefined): string {
 }
 
 export const VEHICLE_COLORS = [
-  '#1d4ed8',
-  '#b91c1c',
-  '#047857',
+  '#0066cc',
+  '#cc334d',
+  '#008055',
   '#7c3aed',
-  '#c2410c',
+  '#995c00',
   '#0e7490',
   '#be185d',
   '#4d7c0f',
