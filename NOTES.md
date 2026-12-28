@@ -626,3 +626,156 @@ testo ufficiale in italiano, familiare alla PA).
   `/percorso-scuolabus/`) · deploy Actions verde · live: playground 30/30 entro 80 m, `/app` 40/40 →
   «2 veicoli usati · 62,2 km · 1 h 49 min · 0 bambini non serviti», zero richieste esterne, zero errori console,
   badge «Dati offline pronti», `curl` 206 sulle Range.
+
+## 2026-12-28 — restyling con il design system .italia (Designers Italia)
+
+**Perché**: l'interfaccia era un CSS custom «da sviluppatore» (verde `#14532d`, system-ui, card con
+bordo). Il riferimento scelto è il design system del Paese: palette Blu Italia, Titillium Web, angoli
+4px, contrasti già verificati. Le regole sono ora scritte nero su bianco in **`design.md`** (vincolante,
+citato da `AGENTS.md` e `CONTRIBUTING.md`) così anche le IA future le seguono.
+
+**Cosa è cambiato**
+- `global.css` riscritto con i token .italia: `--primary #0066cc` (+hover/active/light), colori di
+  sistema (success `#008055`, warning `#cc7a00`, danger `#cc334d` con le varianti chiare), neutri
+  `#262626`/`#5c6f82`, sfondo `#f5f5f5`. Bottoni pieni/outline, badge a pillola, card con ombra
+  senza bordo, tabelle con `th` evidenziato, stepper a pillole, focus `outline: 2px #0066cc`.
+- **Titillium Web self-hosted** (`public/fonts/*.woff2`, OFL 1.1 → `NOTICE`, `public/licenses/`,
+  pagina `/licenze/`): niente CDN, coerente con CSP e offline. Vite riscrive gli `url()` dei font
+  col `BASE_PATH` (verificato buildando con `/percorso-scuolabus`). Precache in `sw.js` (v6).
+- Header sticky con logo SVG (autobus bianco su blu), nav con `aria-current`, footer con brand,
+  hero in home (kicker + lead), favicon e icone PWA ridisegnate in blu (rigenerate con
+  `.tools/icon.mjs` via Playwright), `theme-color`/manifest aggiornati.
+- Palette veicoli `VEHICLE_COLORS` allineata (primo `#0066cc`, secondo `#cc334d`), marker scuola
+  `#004080`. `print.css`: accent blu + Titillium.
+
+**Allineamenti bottoni/campi (le regole che erano sfuggite a occhio)**
+- `.btn` con `border: 1px solid transparent` e `padding: .4rem 1rem`: primario, secondary e input
+  hanno **tutti 38.8px** (misurato con bounding rect, Δ 0.0px).
+- `.row:has(> .field) > :not(.field) { margin-bottom: .6rem }`: nelle righe con campi, bottoni e
+  checkbox si allineano al bordo inferiore degli input (prima il bottone scendeva 9.6px sotto,
+  il margine del `.field` con `align-items: flex-end`).
+- `small` tolto dove il bottone sta accanto a bottoni/campi a piena altezza (Svuota cache, Salva,
+  Scegli/Rimessa sulla mappa, riga export fase 4…); resta solo nei contesti fitti (liste, tabelle).
+- File input stilizzato via `::file-selector-button` (aspetto secondary, testo «Scegli file»
+  localizzato dal browser); `input[type=color]` con altezza calcolata = input di testo.
+
+**Verifica**: build ok con base `/` e `/percorso-scuolabus` · vitest 100/100 · Playwright 18/18 ·
+screenshot home/app/fasi 1-4 rigenerati (README compreso) · allineamenti misurati via
+`.tools/measure*.mjs` (Δ 0.0px su tutte le coppie). Nota ambientale: un `astro preview` orfano
+su altra porta fa fallire il webServer di Playwright («Another astro preview server is already
+running») — `npx astro preview stop` e ripetere, non è colpa dei test.
+
+## 2026-12-28 — audit accessibilità (WCAG 2.1 AA + assaggi di 2.2)
+
+**Strumenti**: axe-core 4.10.2 iniettato via Playwright come risorsa same-origin (`.tools/a11y.mjs`;
+la CSP blocca gli script inline — conferma che funziona) su 7 pagine statiche + app nelle 4 fasi
+con bambini-40.csv; contrasti calcolati con la formula WCAG (`.tools/a11y-manual.mjs`); verifiche
+manuali: skip-link, ordine di focus, outline visibile, reflow a 320px, zoom 200%.
+
+**Risultato iniziale**: 1 violazione axe (serious) + 3 problemi trovati a mano.
+
+**Corretto**
+- `color-contrast` sul placeholder della mappa: `--muted #768594` (3.78:1) → `--ink-secondary`
+  (5.18:1). Regola scritta in `design.md`: `--muted` mai per testo piccolo.
+- Bordo dei campi di modulo `#a3adb7` = 2.28:1, sotto il 3:1 di WCAG 1.4.11 (il bordo è l'unico
+  indicatore del campo): → `var(--muted)` (3.78:1 su bianco, 3.47:1 su grigio pagina). Stessa
+  tinta per il tratteggio di `.manual-add`. Placeholder → `--ink-secondary`.
+- `tip-btn` («?») 20px → 24px: sotto il minimo di WCAG 2.2 (2.5.8 target size).
+- `prefers-reduced-motion: reduce`: transizioni azzerate (c'era solo il fade dei colori dei
+  bottoni, ma la guardia ora c'è e vale per il futuro).
+- Marker tappe: bianco su `#cc7a00` (5° colore veicoli) = 3.31:1 < 4.5 → palette: `#995c00`
+  (5.4:1). Gli altri 9 colori di `VEHICLE_COLORS` sono tutti ≥ 4.9:1 col bianco.
+
+**Già a posto (verificato, non toccato)**
+- axe: 0 violazioni su tutte le pagine/fasi dopo le correzioni (1 «incomplete» residuo = marker
+  numerati sul canvas mappa, risolto col punto precedente).
+- 19 coppie testo/sfondo ≥ soglia (badge, bottoni, link, th, step-btn, marker scuola).
+- Skip-link primo elemento focusabile e visibile al focus; ordine di focus sensato (brand → nav →
+  contenuto); outline `2px solid #0066cc` su ogni interattivo; niente `outline: none`.
+- Reflow a 320px senza scroll orizzontale (home, app, docs, privacy); zoom 200% ok.
+- Landmark (header/main/footer/nav con aria-label), `lang="it"`, titoli pagina unici, gerarchia
+  h1→h2→h3, `role="status"/"alert"` su badge, `aria-current="page"` nella nav, `aria-expanded` +
+  `aria-controls` sui tooltip, tabelle dentro `.table-scroll`, viewport senza `maximum-scale`.
+- Mappa: ogni azione ha alternativa da modulo (lat/lon editabili, ricerca via) — eccezione
+  documentata in `design.md` §7.
+
+**Verifica finale**: axe 0 violazioni · contrasti 19/19 · vitest 100/100 · tsc pulito ·
+Playwright 18/18 · build ok.
+
+## 2026-12-28 — rifiniture UI dopo il restyling (footer, checkbox, «+»)
+
+- **Footer sempre in fondo**: `body` colonna flex `min-height: 100vh` (+`100dvh`) e
+  `main { flex: 1 0 auto }` (via `min-height: 60vh`): con contenuto corto (fase 1) il piè di pagina
+  resta attaccato al fondo della viewport invece di galleggiare a metà.
+- **«+» tolto dalla riga espandibile** «Aggiungi un indirizzo a mano»: il triangolo del `<details>`
+  era già l'affordance (era `＋ ` fullwidth). I bottoni «+ Aggiungi veicolo» e «＋ Aggiungi tappa
+  finta sulla mappa» restano com'erano (lì il `+` non è ridondante: non hanno il triangolo).
+- **Tre checkbox su una riga** nel form manuale: «Andata» stava accanto al campo Comune; ora
+  Andata/Ritorno/Carrozzina stanno in un solo `.row.manual-checks` sotto CAP/Comune.
+- **Checkbox uniformi e centrate**: `input[type=checkbox] { width/height: 1rem }` esplicito — la
+  label `.small` (font-size .875rem) faceva scalare il checkbox in alcuni browser (13px vs 16px).
+  Token nuovo `--control-h: calc(1.5rem + .8rem + 2px)` = 38.8px, usato da `input[type=color]`,
+  `select { height: var(--control-h) }` (la select nativa era 40.8px, 2px più alta degli input) e
+  `.row:has(> .field) > .check { height: var(--control-h) }`: la checkbox «♿ carrozzine sul foglio»
+  ora si centra sulla select (Δ centro misurato 0.0px) e le altre checkbox accanto a campi
+  (Accompagnatore, Ritorno in rimessa) sono centrate allo stesso modo.
+- **Verifica**: `.tools/measure-fix.mjs` (footer: `gapBelow = 0` su /app /privacy /docs; manual
+  checks stesso `top` 805.2 e 16×16; Δ centro 0.0px) · axe 0 violazioni · vitest 100/100 · e2e 18/18 ·
+  `tsc` pulito. `design.md` aggiornato (§4 campi/checkbox, §5 footer, regola «niente + nel summary»).
+
+## 2026-12-28 — distanza unica tra i bottoni (`--gap-btn` 12px)
+
+- **Perché**: i bottoni Andata/Ritorno erano separati solo da uno spazio (`{' '}` → ~4px), altre righe
+  usavano `style={{ gap: 4 }}` o `gap: 10`, `.steps` 6.4px, `.map-search` 6.4px, `.progress-box` 11.2px.
+- **Cosa**: token `--gap-btn: .75rem` (12px) usato da `.row`, `.steps`, `.map-search`, `.progress-box`,
+  `.addr-actions` (verticale), `.pick-banner`, `.manual-checks`. Tolti tutti i `gap` inline in
+  `App.tsx` (1829, 1846, 1954, 2277, 2295, 2320, 2987) e i due bottoni Andata/Ritorno ora stanno
+  in un `.row` annidato (non più separati dallo spazio).
+- **Verifica**: `.tools/measure-gaps.mjs` → hero 12,12,12 · steps 12,12,12,12 · avanti/svuota 12 ·
+  input+Cerca 12 · addr-actions rowGap 12px · Andata/Ritorno 12 (e 12 fino alla descrizione) ·
+  azioni risultati 12,12,12. vitest 100/100, tsc pulito, e2e 18/18.
+
+## 2026-12-28 — revisione design system, voci 15–28 di da-correggere
+
+- **15 Overflow mobile fase 4**: `.table-scroll { position: relative }` — le label `.sr-only`
+  («Sposta tappa su veicolo») sono `position: absolute` e senza containing block uscivano dal
+  contenitore sfondando a 375px. Verificato: `scrollWidth = clientWidth = 375` in fase 4.
+- **16 Tooltip «?»**: `InfoTip` ora chiude con Esc (focus torna sul «?»), con la X o cliccando
+  fuori (`pointerdown` sul document); via l'apertura al hover; pannello `role="region"` +
+  `aria-label`, bottone `aria-expanded/aria-controls`, reso solo quando aperto.
+- **17 Campi orario**: `input[type=time] { height: var(--control-h) }` → 38.8px come gli altri
+  (erano 40.8px nativi).
+- **18 Colori fuori token**: `MapView` `#1d4ed8`→`#0066cc`; marker tappa finta `#64748b`→
+  `#5c6f82`; `global.css` `#b32d43`→`--danger-hover`, `#fafafa`→`--bg-subtle`.
+- **19 Alert**: nuovo componente `Alert` (`info/success/warning/danger`: barra 4px a sinistra,
+  icona SVG, `alert-body`, `alert-close` opzionale) al posto delle frasi nei `.badge`: errori
+  (`error`, `importError`, `geoError`), conferme (`notice`, «Dati offline pronti» con titolo),
+  avvisi (`stale`, «clicca sulla mappa…», banner picking). I badge restano per gli stati brevi.
+- **20 Errori nei form**: manual add con `manualError {field, msg}` → `aria-invalid` +
+  `aria-describedby` su `#manual-via` (con focus) o sulle checkbox andata/ritorno +
+  `.field-error` con icona; file input `aria-invalid`/`aria-describedby` verso l'alert; label con
+  «(obbligatorio)»/«(facoltativo)» (Via obbligatoria, Civico/Comune facoltativi, file obbligatorio).
+- **21 Stepper**: `ol.steps-list` + `.step-num` (numero o ✓), stato `.done` verde per le fasi
+  precedenti, attiva piena; `aria-label="Passo N di M: Titolo"` (+ «(completato)»), riga
+  `.step-current` «Passo N di M · Titolo»; tolti i numeri dai titoli delle card («Carica il file»,
+  «Foglio e colonne», «Controllo righe», «Aree dati e geocoding», «Scuola»). Altezze stepper 35.2px.
+- **22 Footer**: aggiunto il link «Privacy» (accanto a Licenze). Dichiarazione di accessibilità:
+  documentata in `design.md` §10 come passo se il Comune adotta l'app.
+- **23 Modale**: `ConfirmDialog` su `<dialog>` nativo + `askConfirm()`; sostituiti i 3
+  `window.confirm` (coordinate scenario, nomi completi prima di stampa/Excel, cancella dati locali).
+- **24 Breadcrumb**: `nav.breadcrumb > ol` in `/docs/[...slug]` e `/dati/[regione]` (voci con «/»,
+  ultima `aria-current="page"`).
+- **25 Header mobile**: `.nav-toggle` (44px, hamburger SVG) + script bundlato in `Base.astro`
+  (classe `has-js` per il fallback senza JS): nav in colonna sotto l'header, chiude con Esc/link;
+  header da ~100px a 56px a 390px.
+- **26 Icone**: `SvgIcon`/`ICONS`/`WheelchairIcon` in `App.tsx`; `ICON_SCHOOL`/`ICON_PIN`/
+  `ICON_SEARCH` in `MapView.tsx` (marker DOM con SVG, niente emoji); `.icon-inline` per il
+  testo; resta ♿ solo nel testo di stampa/Excel (names.ts).
+- **27/28** scritti in `design.md` §10 (deroga altezza 38.8 vs 48px; colore primario = sei token
+  `--primary*`, da cambiare se adotta un ente insieme a nome, dominio e dichiarazione accessibilità).
+
+**Verifica**: `tsc` pulito · vitest 100/100 · Playwright **18/18** (aggiornati: nomi passi
+`Passo N di M: …`, `confirmModal`/`acceptScenarioCoords` in `helpers.ts`, label Via/Civico/Comune
+con regex, `.alert-warning` in config-map) · axe **0 violazioni** su 7 pagine + 4 fasi app ·
+`.tools/check-ds.mjs`: 375px fase 4 senza overflow, time 38.8, tooltip chiude con Esc/fuori/X,
+`aria-describedby` ok · screenshot di verifica in `.tools/ds-*.png`.
