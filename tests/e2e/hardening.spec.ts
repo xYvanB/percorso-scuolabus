@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import * as XLSX from 'xlsx';
-import { importAndGeocode, solveFromConfig, trackErrors } from './helpers';
+import { acceptScenarioCoords, confirmModal, importAndGeocode, solveFromConfig, trackErrors } from './helpers';
 
 function scenarioJson(extra: Record<string, unknown> = {}) {
   const kid = {
@@ -153,17 +153,17 @@ test('file con più fogli: la domanda sulla prima riga vale solo per il foglio s
 
 test('scenario: conferma per le coordinate nuove e chiave ricalcolata (niente testo libero in cache)', async ({ page }) => {
   const errs = trackErrors(page);
-  const dialogs: string[] = [];
-  page.on('dialog', (d) => {
-    dialogs.push(d.message());
-    void d.accept();
-  });
   const path = test.info().outputPath('scenario-chiave.json');
   fs.writeFileSync(path, JSON.stringify(scenarioJson()));
   await page.goto('/app/', { waitUntil: 'networkidle' });
   await page.setInputFiles('#scenario-input', path);
+  // la conferma ora è la modale .italia (niente window.confirm)
+  const dlg = page.getByRole('dialog');
+  await expect(dlg).toBeVisible();
+  await expect(dlg).toContainText(/coordinate/);
+  await expect(dlg).toContainText(/nuove/);
+  await dlg.getByRole('button', { name: 'Salva nella cache' }).click();
   await expect(page.getByText('Scenario caricato')).toBeVisible();
-  expect(dialogs.some((m) => /coordinate/.test(m) && /nuove/.test(m))).toBe(true);
   const raw = await page.evaluate(() => localStorage.getItem('scuolabus.geocache') || '');
   expect(raw).toContain('via prova|12a|borgo prova');
   expect(raw).not.toContain('testo libero');
@@ -171,15 +171,16 @@ test('scenario: conferma per le coordinate nuove e chiave ricalcolata (niente te
 
   // rifiutando la conferma la cache non viene toccata ma lo scenario si apre lo stesso
   await page.evaluate(() => localStorage.removeItem('scuolabus.geocache'));
-  await page.evaluate(() => {
-    window.confirm = () => false;
-  });
+  // svuota l'input: riselezionare lo stesso file non farebbe scattare il change
+  await page.setInputFiles('#scenario-input', []);
   await page.setInputFiles('#scenario-input', path);
+  await expect(dlg).toBeVisible();
+  await dlg.getByRole('button', { name: 'No, solo per questo scenario' }).click();
   await expect(page.getByText('Scenario caricato')).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem('scuolabus.geocache')))
     .toBeNull();
-  await page.getByRole('button', { name: '2 · Indirizzi' }).click();
+  await page.getByRole('button', { name: 'Passo 2 di 4: Indirizzi' }).click();
   await expect(page.getByText('1/1 indirizzi pronti')).toBeVisible();
   expect(errs).toEqual([]);
 });
@@ -231,8 +232,9 @@ test('scenari: salvataggio con password e riapertura; nomi ridotti su stampa ed 
   // la stessa password, con uno spazio in testa (o in coda), apre il file
   await page.fill('#scenario-open-password', ' passera-2026 ');
   await page.getByRole('button', { name: 'Apri scenario' }).click();
+  await acceptScenarioCoords(page);
   await expect(page.getByText('Scenario caricato')).toBeVisible();
-  await page.getByRole('button', { name: '2 · Indirizzi' }).click();
+  await page.getByRole('button', { name: 'Passo 2 di 4: Indirizzi' }).click();
   await expect(page.getByText('40/40 indirizzi pronti')).toBeVisible();
   expect(errs).toEqual([]);
 });

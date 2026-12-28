@@ -36,3 +36,21 @@ export async function solveFromConfig(page: Page) {
   await expect(page.getByText(/veicoli usati ·/)).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText('Calcolo in corso')).toHaveCount(0);
 }
+
+/** Conferma la modale .italia (dialog nativo) col bottone indicato. */
+export async function confirmModal(page: Page, button: string | RegExp = 'Continua') {
+  const dlg = page.getByRole('dialog');
+  await expect(dlg).toBeVisible();
+  await dlg.getByRole('button', { name: button }).click();
+  await expect(dlg).toHaveCount(0);
+}
+
+/** Se aprendo uno scenario compare la modale «Coordinate nello scenario», risponde. */
+export async function acceptScenarioCoords(page: Page, save = true) {
+  const dlg = page.getByRole('dialog', { name: 'Coordinate nello scenario' });
+  await dlg.waitFor({ state: 'visible', timeout: 2000 }).catch(() => {});
+  if (await dlg.isVisible()) {
+    await dlg.getByRole('button', { name: save ? 'Salva nella cache' : 'No, solo per questo scenario' }).click();
+    await expect(dlg).toHaveCount(0);
+  }
+}

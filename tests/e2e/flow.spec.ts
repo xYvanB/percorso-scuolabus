@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
-import { importAndGeocode, solveFromConfig, trackErrors, trackExternal } from './helpers';
+import { acceptScenarioCoords, confirmModal, importAndGeocode, solveFromConfig, trackErrors, trackExternal } from './helpers';
 
 test('flusso completo con CSV di 40 bambini: geocode, solve, mappa, correzione, stampa, Excel, scenario', async ({
   page,
@@ -65,6 +65,7 @@ test('flusso completo con CSV di 40 bambini: geocode, solve, mappa, correzione, 
 
   // foglio di marcia: portale con 4 fogli (2 bus × 2 direzioni) + mappa statica
   await page.getByRole('button', { name: 'Stampa foglio di marcia' }).click();
+  await confirmModal(page);
   await expect(page.locator('#print-root .print-route')).toHaveCount(4);
   await expect(page.locator('#print-root img')).toHaveCount(1);
   await expect
@@ -80,6 +81,7 @@ test('flusso completo con CSV di 40 bambini: geocode, solve, mappa, correzione, 
   // Excel: download .xlsx
   const dlX = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Esporta Excel' }).click();
+  await confirmModal(page);
   const dx = await dlX;
   expect(dx.suggestedFilename()).toMatch(/^percorso-scuolabus-\d{4}-\d{2}-\d{2}\.xlsx$/);
   const xlsxPath = await dx.path();
@@ -98,8 +100,9 @@ test('flusso completo con CSV di 40 bambini: geocode, solve, mappa, correzione, 
 
   await page.reload({ waitUntil: 'networkidle' });
   await page.setInputFiles('#scenario-input', scenarioCopy);
+  await acceptScenarioCoords(page);
   await expect(page.getByText('Scenario caricato')).toBeVisible();
-  await page.getByRole('button', { name: /3 · Scuola e mezzi/ }).click();
+  await page.getByRole('button', { name: 'Passo 3 di 4: Scuola e mezzi' }).click();
   await solveFromConfig(page);
   await expect(page.getByText('0 bambini non serviti')).toBeVisible();
 
@@ -205,15 +208,15 @@ test('indirizzo non trovato: niente match silenzioso, si posiziona sulla mappa',
 test('più aree e indirizzo aggiunto a mano dalla fase Indirizzi', async ({ page }) => {
   const errs = trackErrors(page);
   await page.goto('/app/', { waitUntil: 'networkidle' });
-  await page.getByRole('button', { name: '2 · Indirizzi' }).click();
+  await page.getByRole('button', { name: 'Passo 2 di 4: Indirizzi' }).click();
   // multi-area: Neviano già attivo, si aggiunge Traversetolo
   await page.getByRole('checkbox', { name: /Traversetolo/ }).check();
   // indirizzo reale del dataset di Traversetolo, inserito a mano
   await page.locator('.manual-add summary').click();
   await page.getByLabel('Nome bambino (facoltativo)').fill('Bimbo Manuale');
-  await page.getByLabel('Via', { exact: true }).fill('Largo Cesare Battisti');
-  await page.getByLabel('Civico', { exact: true }).fill('38a');
-  await page.getByLabel('Comune', { exact: true }).fill('Traversetolo');
+  await page.getByLabel(/^Via/).fill('Largo Cesare Battisti');
+  await page.getByLabel(/^Civico/).fill('38a');
+  await page.getByLabel(/^Comune/).fill('Traversetolo');
   await page.getByRole('button', { name: 'Aggiungi indirizzo' }).click();
   await expect(page.getByText('1/1 indirizzi pronti')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('.addr-item .badge').filter({ hasText: 'trovato 1.00' })).toHaveCount(1);
@@ -230,18 +233,19 @@ test('più aree: il foglio di marcia in testa le riporta tutte', async ({ page }
     window.print = () => {};
   });
   await page.goto('/app/', { waitUntil: 'networkidle' });
-  await page.getByRole('button', { name: '2 · Indirizzi' }).click();
+  await page.getByRole('button', { name: 'Passo 2 di 4: Indirizzi' }).click();
   await page.getByRole('checkbox', { name: /Traversetolo/ }).check();
   await page.locator('.manual-add summary').click();
   await page.getByLabel('Nome bambino (facoltativo)').fill('Bimbo Manuale');
-  await page.getByLabel('Via', { exact: true }).fill('Largo Cesare Battisti');
-  await page.getByLabel('Civico', { exact: true }).fill('38a');
-  await page.getByLabel('Comune', { exact: true }).fill('Traversetolo');
+  await page.getByLabel(/^Via/).fill('Largo Cesare Battisti');
+  await page.getByLabel(/^Civico/).fill('38a');
+  await page.getByLabel(/^Comune/).fill('Traversetolo');
   await page.getByRole('button', { name: 'Aggiungi indirizzo' }).click();
   await expect(page.getByText('1/1 indirizzi pronti')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: /Avanti: scuola e mezzi/ }).click();
   await solveFromConfig(page);
   await page.getByRole('button', { name: 'Stampa foglio di marcia' }).click();
+  await confirmModal(page);
   await expect(page.locator('#print-root .print-route').first()).toHaveCount(1);
   await expect(page.locator('#print-root')).toContainText('Neviano degli Arduini + Traversetolo');
   expect(errs).toEqual([]);
@@ -344,6 +348,7 @@ test('file senza intestazioni: prima riga = dati, preset senza nomi, cancella da
   }
 
   await page.getByRole('button', { name: 'Cancella tutti i dati locali' }).click();
+  await confirmModal(page, 'Cancella i dati');
   await expect(page.getByText('Tutti i dati locali sono stati cancellati.')).toBeVisible();
   const keysAfterClear = await page.evaluate(() => {
     const out: string[] = [];

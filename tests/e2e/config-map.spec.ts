@@ -18,7 +18,7 @@ test('fase 3: mappa a destra del form, segnaposto rimessa e scorrimento ai bordi
   await page.getByRole('button', { name: 'Rimessa sulla mappa' }).first().click();
   const pick = page.locator('.map-marker-pick');
   await expect(pick).toBeVisible();
-  await expect(page.locator('.config-layout .map-card .badge.warn')).toContainText('rimessa');
+  await expect(page.locator('.config-layout .map-card .alert-warning')).toContainText('rimessa');
 
   const lon = page.locator('#v-depot-lon-0');
   const lat = page.locator('#v-depot-lat-0');
