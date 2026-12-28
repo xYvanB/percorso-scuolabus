@@ -4,12 +4,13 @@ import Istruzioni from '../components/Istruzioni.astro';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 <Base title="Ottimizzatore di percorsi scuolabus nel browser">
-  <section class="card">
+  <section class="card hero">
+    <p class="hero-kicker">Servizio open source · tutto nel tuo browser</p>
     <h1>Percorsi scuolabus ottimizzati, senza caricare niente online</h1>
-    <p>
+    <p class="lead">
       Carichi l'Excel con i bambini, geocodifichi gli indirizzi con i civici OpenStreetMap,
       calcoli andata e ritorno su più scuolabus e stampi il foglio di marcia per l'autista.
-      Tutto nel browser: nessun upload, nessun account.
+      Nessun upload, nessun account.
     </p>
     <p class="row">
       <a class="btn" href={`${base}/app/`}>Apri l'app</a>

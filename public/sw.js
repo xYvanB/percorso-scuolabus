@@ -5,7 +5,7 @@
 // - asset hashed /_astro/* e file statici della shell (script, font, worker): cache-first
 // - navigazioni: network-first con fallback alla cache (app shell offline)
 // - il resto: network-only
-const VERSION = 'scuolabus-v5';
+const VERSION = 'scuolabus-v6';
 const SHELL = `${VERSION}-shell`;
 const DATA = `${VERSION}-data`;
 const SHELL_URLS = [
@@ -23,6 +23,11 @@ const SHELL_URLS = [
   './fonts/Noto%20Sans%20Italic/0-255.pbf',
   './fonts/Noto%20Sans%20Italic/256-511.pbf',
   './fonts/Noto%20Sans%20Italic/8192-8447.pbf',
+  // carattere tipografico dell'interfaccia (Titillium Web, OFL 1.1)
+  './fonts/titillium-web-400.woff2',
+  './fonts/titillium-web-400i.woff2',
+  './fonts/titillium-web-600.woff2',
+  './fonts/titillium-web-700.woff2',
 ];
 // file statici della shell (le due voci di navigazione './' e './app/' restano network-first)
 const SHELL_FILES = new Set(

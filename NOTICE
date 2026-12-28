@@ -91,6 +91,9 @@ Glifi e icone
 - Glifi delle etichette mappa (public/fonts/): Noto Sans Regular/Italic,
   SIL Open Font License 1.1 (public/licenses/OFL-1.1-NotoSans.txt);
   PBF da Protomaps basemaps-assets (https://protomaps.github.io/basemaps-assets/fonts/)
+- Carattere tipografico dell'interfaccia: Titillium Web (public/fonts/titillium-web-*.woff2),
+  SIL Open Font License 1.1 (public/licenses/OFL-1.1-TitilliumWeb.txt);
+  file woff2 (sottoinsieme latino) da Google Fonts (https://fonts.google.com/specimen/Titillium+Web)
 - favicon.svg, icon-192.png, icon-512.png: disegnati per questo progetto (EUPL-1.2)
 
 Strumenti di sviluppo (non finiscono in dist/, tranne i runtime indicati sopra)
